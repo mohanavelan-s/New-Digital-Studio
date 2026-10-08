@@ -1,0 +1,6 @@
+{
+  "name": "New Digital Photos",
+  "description": "Premium photo studio and professional service desk located in Tiruchirappalli, featuring an intelligent LIC Premium Calculator & CRM module with actuarial calculations, side-by-side plan comparisons, customer goal tracking, and Gemini AI policy recommendations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
