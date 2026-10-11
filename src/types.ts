@@ -167,9 +167,16 @@ export interface GmailSyncReport {
 
 export interface GmailConnectionStatus {
   connected: boolean;
+  status?: "CONNECTED" | "DISCONNECTED" | "ERROR" | "NEEDS_REAUTH";
   connectedEmail?: string;
-  lastSyncTime?: string;
-  lastHistoryId?: string;
+  mailboxEmail?: string | null;
+  scopes?: string[];
+  connectedAt?: string | null;
+  disconnectedAt?: string | null;
+  lastSyncTime?: string | null;
+  lastSyncAt?: string | null;
+  lastHistoryId?: string | null;
+  lastErrorMessage?: string | null;
   totalImportedEmails: number;
 }
 

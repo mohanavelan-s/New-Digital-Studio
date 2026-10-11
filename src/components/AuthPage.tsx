@@ -1,4 +1,4 @@
-import { useState, FormEvent } from "react";
+import { useState, useEffect, FormEvent } from "react";
 import { motion } from "motion/react";
 import { User, Mail, Phone, Lock, ArrowRight, ShieldCheck, CheckCircle2, AlertCircle, X } from "lucide-react";
 import { UserProfile, COUNTRY_CODES } from "../types";
@@ -11,6 +11,7 @@ interface AuthPageProps {
 
 export default function AuthPage({ onSuccess, onClose, language }: AuthPageProps) {
   const [isSignUp, setIsSignUp] = useState(false);
+  const [isConflictMode, setIsConflictMode] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -20,12 +21,48 @@ export default function AuthPage({ onSuccess, onClose, language }: AuthPageProps
   const [confirmPassword, setConfirmPassword] = useState("");
   
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [errorObj, setErrorObj] = useState<string | null>(null);
   const [registeredSuccess, setRegisteredSuccess] = useState(false);
   const [loginSuccessMsg, setLoginSuccessMsg] = useState<string | null>(null);
 
   // Multilingual helper keys
   const langKey = (en: string, ta: string) => (language === "ta" ? ta : en);
+
+  // Listen for Google OAuth callback redirect parameters
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const conflict = params.get("auth_conflict");
+      const conflictEmailParam = params.get("email");
+      const authError = params.get("auth_error");
+
+      if (conflict === "ACCOUNT_EXISTS_PASSWORD_REQUIRED") {
+        setIsConflictMode(true);
+        if (conflictEmailParam) {
+          setEmail(conflictEmailParam);
+        }
+        setErrorObj(
+          langKey(
+            "An account with this email already exists with password authentication. Please enter your password to link your Google account.",
+            "இந்த மின்னஞ்சலில் ஏற்கனவே கணக்கு உள்ளது. உங்கள் கூகிள் கணக்கை இணைக்க கடவுச்சொல்லை உள்ளிடவும்."
+          )
+        );
+      } else if (authError) {
+        if (authError === "access_denied") {
+          setErrorObj(langKey("Google sign-in was cancelled.", "கூகிள் உள்நுழைவு ரத்து செய்யப்பட்டது."));
+        } else {
+          setErrorObj(langKey(`Google sign-in error: ${authError}`, `கூகிள் உள்நுழைவு பிழை: ${authError}`));
+        }
+      }
+    }
+  }, []);
+
+  const handleGoogleSignIn = () => {
+    setGoogleLoading(true);
+    setErrorObj(null);
+    window.location.href = "/api/auth/google";
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -37,7 +74,7 @@ export default function AuthPage({ onSuccess, onClose, language }: AuthPageProps
       return;
     }
 
-    if (isSignUp) {
+    if (isSignUp && !isConflictMode) {
       if (!name.trim() || !phone.trim()) {
         setErrorObj(langKey("Name and phone number correspond to security regulations.", "பெயர் மற்றும் தொலைபேசி எண் மிகவும் முக்கியம்."));
         return;
@@ -55,6 +92,38 @@ export default function AuthPage({ onSuccess, onClose, language }: AuthPageProps
     setLoading(true);
 
     try {
+      if (isConflictMode) {
+        const response = await fetch("/api/auth/google/link", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || "Account linking failed");
+        }
+
+        if (data.token) {
+          localStorage.setItem("ndp_auth_token", data.token);
+        }
+
+        const normalizedUser: UserProfile = {
+          ...data.user,
+          role: (data.user?.role || "customer").toLowerCase() as any,
+        };
+
+        const successMsg = langKey(
+          `Google account linked successfully! Welcome, ${normalizedUser.name}.`,
+          `கூகிள் கணக்கு வெற்றிகரமாக இணைக்கப்பட்டது! வருக, ${normalizedUser.name}.`
+        );
+        setLoginSuccessMsg(successMsg);
+        setTimeout(() => {
+          onSuccess(normalizedUser);
+        }, 500);
+        return;
+      }
+
       if (isSignUp) {
         const response = await fetch("/api/auth/register", {
           method: "POST",
@@ -124,15 +193,19 @@ export default function AuthPage({ onSuccess, onClose, language }: AuthPageProps
       {/* Brand Header */}
       <div className="text-center mb-6">
         <div className="w-10 h-10 rounded-full bg-[#0071E3] dark:bg-[#2997FF] text-white flex items-center justify-center font-bold text-base mx-auto mb-3 shadow-md">
-          {isSignUp ? "R" : "L"}
+          {isConflictMode ? "G" : isSignUp ? "R" : "L"}
         </div>
         <h3 className="font-display font-semibold text-lg text-neutral-900 dark:text-white">
-          {isSignUp
+          {isConflictMode
+            ? langKey("Link Google Account", "கூகிள் கணக்கை இணைக்கவும்")
+            : isSignUp
             ? langKey("Create Your Account", "புதிய கணக்கை உருவாக்கவும்")
             : langKey("Sign In to Portal", "வாடிக்கையாளர் தளம் உள்நுழைவு")}
         </h3>
         <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1">
-          {isSignUp
+          {isConflictMode
+            ? langKey("Enter your password to verify ownership and connect your Google identity.", "உங்கள் கணக்கை சரிபார்க்க கடவுச்சொல்லை உள்ளிட்டு கூகிள் கணக்கை இணைக்கவும்.")
+            : isSignUp
             ? langKey("Access personalized digital photo registers & check status.", "டிஜிட்டல் புகைப்பட பதிவேடுகள் மற்றும் நிலையை சரிபார்க்கவும்.")
             : langKey("Enter email to access physical filings & download invoice PDFs.", "பழைய அஞ்சல் கோப்புகள் & விலைப்பட்டியல்களை பதிவிறக்க மின்னஞ்சல் செய்யவும்.")}
         </p>
@@ -176,8 +249,58 @@ export default function AuthPage({ onSuccess, onClose, language }: AuthPageProps
         </motion.div>
       )}
 
+      {/* Google Sign-In Button */}
+      {!isConflictMode && (
+        <div className="space-y-4 mb-4">
+          <button
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={googleLoading}
+            className="w-full flex items-center justify-center gap-3 py-2.5 px-4 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-200 text-xs font-semibold shadow-sm transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
+          >
+            {googleLoading ? (
+              <span className="w-4 h-4 border-2 border-neutral-400 border-t-neutral-800 dark:border-t-white rounded-full animate-spin" />
+            ) : (
+              <>
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                  <path
+                    fill="#4285F4"
+                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                  />
+                </svg>
+                <span>
+                  {isSignUp
+                    ? langKey("Sign up with Google", "கூகிள் மூலம் பதிவு செய்க")
+                    : langKey("Sign in with Google", "கூகிள் மூலம் உள்நுழைக")}
+                </span>
+              </>
+            )}
+          </button>
+
+          <div className="relative flex items-center justify-center">
+            <div className="border-t border-neutral-200 dark:border-neutral-800 w-full" />
+            <span className="bg-white dark:bg-[#161617] px-2 text-[10px] uppercase font-mono text-neutral-400 shrink-0">
+              {langKey("or with email", "அல்லது மின்னஞ்சல் மூலம்")}
+            </span>
+            <div className="border-t border-neutral-200 dark:border-neutral-800 w-full" />
+          </div>
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="space-y-4">
-        {isSignUp && (
+        {isSignUp && !isConflictMode && (
           <div className="space-y-4">
             {/* Full Name input */}
             <div className="space-y-1">
@@ -251,10 +374,13 @@ export default function AuthPage({ onSuccess, onClose, language }: AuthPageProps
             <input
               type="email"
               required
+              readOnly={isConflictMode}
               placeholder="name@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-neutral-50 dark:bg-[#1a1a1c] border border-gray-200 dark:border-neutral-800/80 focus:border-[#0071E3] dark:focus:border-[#2997FF] rounded-xl pl-10 pr-4 py-2.5 text-xs font-medium text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-600 outline-none transition-all"
+              className={`w-full bg-neutral-50 dark:bg-[#1a1a1c] border border-gray-200 dark:border-neutral-800/80 focus:border-[#0071E3] dark:focus:border-[#2997FF] rounded-xl pl-10 pr-4 py-2.5 text-xs font-medium text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-600 outline-none transition-all ${
+                isConflictMode ? "opacity-75 cursor-not-allowed bg-neutral-100 dark:bg-neutral-800/50" : ""
+              }`}
             />
           </div>
         </div>
@@ -277,7 +403,7 @@ export default function AuthPage({ onSuccess, onClose, language }: AuthPageProps
           </div>
         </div>
 
-        {isSignUp && (
+        {isSignUp && !isConflictMode && (
           /* Confirm Password input */
           <div className="space-y-1">
             <label className="text-[9px] font-mono uppercase tracking-wider text-neutral-400 block font-medium">
@@ -308,7 +434,9 @@ export default function AuthPage({ onSuccess, onClose, language }: AuthPageProps
           ) : (
             <>
               <span>
-                {isSignUp
+                {isConflictMode
+                  ? langKey("Verify Password & Link Google Account", "கடவுச்சொல்லை சரிபார்த்து கூகிள் கணக்கை இணைக்கவும்")
+                  : isSignUp
                   ? langKey("Create Free Account", "இரு கணக்கை உருவாக்கவும்")
                   : langKey("Sign In Now", "இப்போது உள்நுழைக")}
               </span>
@@ -320,18 +448,34 @@ export default function AuthPage({ onSuccess, onClose, language }: AuthPageProps
 
       {/* Alternate Link */}
       <div className="mt-6 pt-4 border-t border-neutral-100 dark:border-neutral-800 text-center">
-        <button
-          type="button"
-          onClick={() => {
-            setIsSignUp(!isSignUp);
-            setErrorObj(null);
-          }}
-          className="text-xs text-[#0071E3] dark:text-[#2997FF] hover:underline cursor-pointer"
-        >
-          {isSignUp
-            ? langKey("Already have an account? Sign In", "ஏற்கனவே கணக்கு உள்ளதா? உள்நுழையவும்")
-            : langKey("Don't have an account? Create one", "கணக்கு இல்லையா? புதிய கணக்கு உருவாக்கவும்")}
-        </button>
+        {isConflictMode ? (
+          <button
+            type="button"
+            onClick={() => {
+              setIsConflictMode(false);
+              setErrorObj(null);
+              if (typeof window !== "undefined") {
+                window.history.replaceState({}, document.title, window.location.pathname);
+              }
+            }}
+            className="text-xs text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300 hover:underline cursor-pointer"
+          >
+            {langKey("Cancel and return to sign in", "ரத்து செய்து மீண்டும் உள்நுழையவும்")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setIsSignUp(!isSignUp);
+              setErrorObj(null);
+            }}
+            className="text-xs text-[#0071E3] dark:text-[#2997FF] hover:underline cursor-pointer"
+          >
+            {isSignUp
+              ? langKey("Already have an account? Sign In", "ஏற்கனவே கணக்கு உள்ளதா? உள்நுழையவும்")
+              : langKey("Don't have an account? Create one", "கணக்கு இல்லையா? புதிய கணக்கு உருவாக்கவும்")}
+          </button>
+        )}
       </div>
 
       {/* Safety / Compliance signature */}

@@ -14,6 +14,11 @@ import {
   ExtractedOrderInfo,
   BatchExtractionReport
 } from "../types";
+import {
+  findGmailConnectionRecord,
+  disconnectGmailIntegration,
+  hydrateGmailProviderFromStorage
+} from "./GmailOAuthService";
 
 export class EmailService {
   private prisma: PrismaClient | null = null;
@@ -600,25 +605,58 @@ export class EmailService {
   }
 
   /**
-   * Integration Status
+   * Integration Status (sanitized: never leaks secrets or raw refresh tokens)
    */
   public async getIntegrationStatus(): Promise<GmailConnectionStatus> {
-    let count = 0;
-    if (this.prisma) {
+    let totalImportedEmails = 0;
+    if (process.env.DATABASE_URL && this.prisma) {
       try {
-        count = await this.prisma.email.count();
+        totalImportedEmails = await this.prisma.email.count();
       } catch (e) {
-        count = this.inMemoryEmails.length;
+        totalImportedEmails = this.inMemoryEmails.length;
       }
     } else {
-      count = this.inMemoryEmails.length;
+      totalImportedEmails = this.inMemoryEmails.length;
     }
 
-    return this.gmailProvider.getStatus(count);
+    const conn = await findGmailConnectionRecord();
+    const providerStatus = this.gmailProvider.getStatus(totalImportedEmails);
+
+    if (!conn) {
+      return {
+        connected: providerStatus.connected,
+        status: providerStatus.connected ? "CONNECTED" : "DISCONNECTED",
+        connectedEmail: providerStatus.connectedEmail,
+        mailboxEmail: providerStatus.connectedEmail || null,
+        scopes: [],
+        connectedAt: null,
+        disconnectedAt: null,
+        lastSyncTime: providerStatus.lastSyncTime || null,
+        lastSyncAt: providerStatus.lastSyncTime || null,
+        lastHistoryId: providerStatus.lastHistoryId || null,
+        lastErrorMessage: null,
+        totalImportedEmails,
+      };
+    }
+
+    return {
+      connected: conn.status === "CONNECTED",
+      status: conn.status,
+      connectedEmail: conn.mailboxEmail,
+      mailboxEmail: conn.mailboxEmail,
+      scopes: conn.scopes,
+      connectedAt: conn.connectedAt,
+      disconnectedAt: conn.disconnectedAt,
+      lastSyncTime: conn.lastSyncAt,
+      lastSyncAt: conn.lastSyncAt,
+      lastHistoryId: conn.lastHistoryId,
+      lastErrorMessage: conn.lastErrorMessage,
+      totalImportedEmails,
+    };
   }
 
   /**
-   * Connect Gmail OAuth Credentials
+   * Connect Gmail OAuth Credentials (backward-compatibility)
    */
   public async connectGmail(credentials: { email?: string; clientId?: string; clientSecret?: string; refreshToken?: string }) {
     const success = this.gmailProvider.updateCredentials(credentials);
@@ -626,18 +664,22 @@ export class EmailService {
   }
 
   /**
-   * Disconnect Gmail
+   * Disconnect Gmail and revoke stored credentials
    */
-  public async disconnectGmail() {
+  public async disconnectGmail(adminUserId?: string) {
+    await disconnectGmailIntegration();
     this.gmailProvider.disconnect();
     return { success: true, status: await this.getIntegrationStatus() };
   }
 
   /**
-   * Trigger Sync Now manually
+   * Trigger Sync Now: deduplicates, saves, auto-classifies, and extracts draft orders
    */
   public async triggerSync(): Promise<GmailSyncReport> {
-    // Gather existing message IDs to prevent duplicates
+    // 1. Ensure provider is hydrated from encrypted storage if available
+    await hydrateGmailProviderFromStorage();
+
+    // 2. Gather existing message IDs to prevent duplicates
     const existingMessageIds = new Set<string>();
 
     if (this.prisma) {
@@ -651,19 +693,22 @@ export class EmailService {
 
     this.inMemoryEmails.forEach(e => existingMessageIds.add(e.gmailMessageId));
 
-    // Perform sync via GmailProvider
+    // 3. Perform sync via GmailProvider
     const { importedEmails, report } = await this.gmailProvider.sync(existingMessageIds);
 
-    // Save newly imported emails & attachments into database
+    // 4. Save newly imported emails, classify them, and extract draft orders
     for (const rawItem of importedEmails) {
       const attachments = rawItem.attachments || [];
-      delete (rawItem as any).attachments;
+      const cleanRaw = { ...rawItem };
+      delete (cleanRaw as any).attachments;
+
+      let savedEmail: EmailData;
 
       if (this.prisma) {
         try {
           const created = await this.prisma.email.create({
             data: {
-              ...rawItem as any,
+              ...cleanRaw as any,
               attachments: {
                 create: attachments.map(att => ({
                   filename: att.filename,
@@ -676,11 +721,11 @@ export class EmailService {
             },
             include: { attachments: true }
           });
-          this.inMemoryEmails.unshift(created as any);
+          savedEmail = created as any;
+          this.inMemoryEmails.unshift(savedEmail);
         } catch (dbErr) {
-          console.warn("Failed saving synced email to Prisma, saving to memory:", dbErr);
           const memId = "email-" + Date.now() + "-" + Math.random().toString(36).substring(2, 6);
-          const fullMemItem: EmailData = {
+          savedEmail = {
             ...rawItem,
             id: memId,
             attachments: attachments.map((a, i) => ({
@@ -689,11 +734,11 @@ export class EmailService {
               emailId: memId
             }))
           };
-          this.inMemoryEmails.unshift(fullMemItem);
+          this.inMemoryEmails.unshift(savedEmail);
         }
       } else {
         const memId = "email-" + Date.now() + "-" + Math.random().toString(36).substring(2, 6);
-        const fullMemItem: EmailData = {
+        savedEmail = {
           ...rawItem,
           id: memId,
           attachments: attachments.map((a, i) => ({
@@ -702,8 +747,65 @@ export class EmailService {
             emailId: memId
           }))
         };
-        this.inMemoryEmails.unshift(fullMemItem);
+        this.inMemoryEmails.unshift(savedEmail);
       }
+
+      // 5. Automatic AI Classification
+      try {
+        const classification = await this.classificationService.classifyEmail(savedEmail);
+        if (classification && classification.category) {
+          savedEmail.category = classification.category;
+          savedEmail.aiCategory = classification.category;
+          savedEmail.aiConfidence = classification.confidence;
+          savedEmail.aiReason = classification.reason;
+          savedEmail.classifiedAt = new Date().toISOString();
+
+          if (this.prisma) {
+            try {
+              await this.prisma.email.update({
+                where: { id: savedEmail.id },
+                data: {
+                  category: classification.category as any,
+                  aiCategory: classification.category as any,
+                  aiConfidence: classification.confidence,
+                  aiReason: classification.reason,
+                  classifiedAt: new Date()
+                }
+              });
+            } catch (e) {}
+          }
+        }
+      } catch (classErr) {
+        console.warn(`Auto-classification failed for email ${savedEmail.id}:`, classErr);
+      }
+
+      // 6. Automatic Draft Order extraction for customer orders
+      if (savedEmail.category === "CUSTOMER_ORDER") {
+        try {
+          await this.extractOrderForEmail(savedEmail.id);
+        } catch (extractErr) {
+          console.warn(`Draft order extraction failed for email ${savedEmail.id}:`, extractErr);
+        }
+      }
+    }
+
+    // 7. Update lastSyncAt and lastHistoryId on GmailConnection record
+    const providerStatus = this.gmailProvider.getStatus();
+    const conn = await findGmailConnectionRecord();
+    if (conn) {
+      if (this.prisma && process.env.DATABASE_URL) {
+        try {
+          await this.prisma.gmailConnection.update({
+            where: { id: conn.id },
+            data: {
+              lastSyncAt: new Date(),
+              lastHistoryId: providerStatus.lastHistoryId || conn.lastHistoryId,
+            },
+          });
+        } catch (e) {}
+      }
+      conn.lastSyncAt = new Date().toISOString();
+      if (providerStatus.lastHistoryId) conn.lastHistoryId = providerStatus.lastHistoryId;
     }
 
     return report;

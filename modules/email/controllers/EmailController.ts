@@ -1,5 +1,12 @@
 import { Request, Response } from "express";
 import { EmailService } from "../services/EmailService";
+import {
+  generateGmailOAuthInitData,
+  generateGmailAuthUrl,
+  completeGmailOAuthConnection,
+  getGmailCallbackUrl,
+  isGmailOAuthConfigured,
+} from "../services/GmailOAuthService";
 
 export class EmailController {
   private emailService: EmailService;
@@ -65,6 +72,134 @@ export class EmailController {
   };
 
   /**
+   * GET /api/emails/integration/connect
+   * Initiates Google OAuth consent flow for studio Gmail business inbox (Admin only).
+   */
+  public startOAuthFlow = async (req: Request, res: Response) => {
+    try {
+      if (!isGmailOAuthConfigured() && process.env.NODE_ENV === "production") {
+        return res.status(500).json({
+          error: "Gmail OAuth credentials (GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET) are not configured."
+        });
+      }
+
+      const { state, codeVerifier, codeChallenge } = generateGmailOAuthInitData();
+      const redirectUri = getGmailCallbackUrl(req);
+
+      // Save OAuth verification state in session
+      if (req.session) {
+        req.session.gmailOAuth = {
+          state,
+          codeVerifier,
+          createdAt: Date.now(),
+        };
+        await new Promise<void>((resolve, reject) => {
+          req.session.save((err) => (err ? reject(err) : resolve()));
+        });
+      }
+
+      const authUrl = generateGmailAuthUrl({
+        state,
+        codeChallenge,
+        redirectUri,
+      });
+
+      // If client requested JSON response (e.g. tests or AJAX callers)
+      if (
+        req.query.format === "json" ||
+        (req.headers.accept && req.headers.accept.includes("application/json"))
+      ) {
+        return res.json({ url: authUrl, state });
+      }
+
+      // Redirect user to Google OAuth consent screen
+      return res.redirect(authUrl);
+    } catch (err: any) {
+      console.error("EmailController.startOAuthFlow error:", err);
+      return res.status(500).json({ error: "Failed to initiate Gmail OAuth flow", details: err.message });
+    }
+  };
+
+  /**
+   * GET /api/emails/integration/connect/callback
+   * Handles Google OAuth callback for Gmail business inbox.
+   */
+  public handleOAuthCallback = async (req: Request, res: Response) => {
+    try {
+      const { code, state, error } = req.query;
+
+      if (error) {
+        console.warn("Gmail OAuth error response from Google:", error);
+        if (
+          req.query.format === "json" ||
+          (req.headers.accept && req.headers.accept.includes("application/json"))
+        ) {
+          return res.status(400).json({ error: `Gmail authorization denied: ${error}` });
+        }
+        return res.redirect(`/admin/emails/settings?error=${encodeURIComponent(String(error))}`);
+      }
+
+      const storedOAuth = req.session?.gmailOAuth;
+      if (!storedOAuth || !storedOAuth.state || !state || storedOAuth.state !== state) {
+        return res.status(400).json({ error: "Invalid or missing Gmail OAuth state parameter." });
+      }
+
+      // Expiry validation (10 minutes)
+      const maxAgeMs = 10 * 60 * 1000;
+      if (Date.now() - storedOAuth.createdAt > maxAgeMs) {
+        delete req.session.gmailOAuth;
+        return res.status(400).json({ error: "Gmail OAuth authorization state has expired. Please try connecting again." });
+      }
+
+      if (!code || typeof code !== "string") {
+        return res.status(400).json({ error: "Missing authorization code from Google." });
+      }
+
+      const redirectUri = getGmailCallbackUrl(req);
+      const adminUserId = (req as any).user?.id;
+
+      // Complete OAuth exchange, verify mailbox profile, and persist encrypted credentials
+      const result = await completeGmailOAuthConnection({
+        code,
+        codeVerifier: storedOAuth.codeVerifier,
+        adminUserId,
+        redirectUri,
+      });
+
+      // Clean up session state
+      delete req.session.gmailOAuth;
+      await new Promise<void>((resolve) => req.session.save(() => resolve()));
+
+      if (
+        req.query.format === "json" ||
+        (req.headers.accept && req.headers.accept.includes("application/json"))
+      ) {
+        return res.json({
+          success: true,
+          mailboxEmail: result.mailboxEmail,
+          status: result.connection.status,
+          connectedAt: result.connection.connectedAt,
+        });
+      }
+
+      return res.redirect(
+        `/admin/emails/settings?connected=true&mailbox=${encodeURIComponent(result.mailboxEmail)}`
+      );
+    } catch (err: any) {
+      console.error("EmailController.handleOAuthCallback error:", err);
+      return res.status(400).json({ error: "Failed to complete Gmail connection", details: err.message });
+    }
+  };
+
+  /**
+   * POST /api/emails/integration/reconnect
+   * Initiates re-authorization for Gmail business integration (Admin only).
+   */
+  public reconnectGmail = async (req: Request, res: Response) => {
+    return this.startOAuthFlow(req, res);
+  };
+
+  /**
    * POST /api/emails/integration/sync
    */
   public triggerSync = async (req: Request, res: Response) => {
@@ -78,7 +213,7 @@ export class EmailController {
   };
 
   /**
-   * POST /api/emails/integration/connect
+   * POST /api/emails/integration/connect (legacy manual credentials handler)
    */
   public connectGmail = async (req: Request, res: Response) => {
     try {
@@ -95,7 +230,8 @@ export class EmailController {
    */
   public disconnectGmail = async (req: Request, res: Response) => {
     try {
-      const result = await this.emailService.disconnectGmail();
+      const adminUserId = (req as any).user?.id;
+      const result = await this.emailService.disconnectGmail(adminUserId);
       return res.json(result);
     } catch (err: any) {
       return res.status(500).json({ error: "Failed to disconnect Gmail", details: err.message });

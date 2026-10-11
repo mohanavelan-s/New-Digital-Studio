@@ -83,6 +83,24 @@ export class GmailProvider {
   }
 
   /**
+   * Set active authenticated Gmail API client from OAuth flow
+   */
+  public setAuthenticatedClient(data: {
+    email: string;
+    oauth2Client: any;
+    gmail: gmail_v1.Gmail;
+    lastSyncTime?: string | null;
+    lastHistoryId?: string | null;
+  }): void {
+    this.connectedEmail = data.email;
+    this.oauth2Client = data.oauth2Client;
+    this.gmail = data.gmail;
+    this.isConnected = true;
+    if (data.lastSyncTime) this.lastSyncTime = data.lastSyncTime;
+    if (data.lastHistoryId) this.lastHistoryId = data.lastHistoryId;
+  }
+
+  /**
    * Disconnect Gmail integration
    */
   public disconnect(): void {

@@ -3,6 +3,7 @@ import path from "path";
 import dotenv from "dotenv";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import cookieParser from "cookie-parser";
 import rateLimit from "express-rate-limit";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
@@ -14,26 +15,46 @@ import { createEmailRouter } from "./modules/email/routes";
 
 dotenv.config();
 
+import { prisma, checkDatabaseHealth, assertDatabaseConnectionOnStartup, disconnectDatabase } from "./src/lib/db";
+import {
+  AuthenticatedRequest,
+  createSessionMiddleware,
+  sessionAuthMiddleware,
+  csrfProtection,
+  getOrCreateCsrfSecret,
+  requireAuth,
+  requireRole,
+  findUserByEmail,
+  findUserById,
+  createNewUser,
+  normalizeEmail,
+  getJwtSecret,
+  IN_MEMORY_USERS,
+} from "./src/lib/auth";
+import {
+  isGoogleAuthConfigured,
+  getGoogleCallbackUrl,
+  generatePkcePair,
+  generateOAuthState,
+  generateOAuthNonce,
+  generateGoogleAuthUrl,
+  exchangeGoogleAuthCode,
+  verifyGoogleIdToken,
+  findFederatedIdentity,
+  linkGoogleIdentityToUser,
+  IN_MEMORY_FEDERATED_IDENTITIES,
+} from "./src/lib/googleAuth";
+
 const app = express();
 app.set("trust proxy", 1);
-const PORT = 3000;
-const JWT_SECRET = process.env.JWT_SECRET || "enterprise_lic_crm_secure_jwt_secret_key_2026";
+const PORT = parseInt(process.env.PORT || "3000", 10);
 
-// Initialize Prisma ORM Client safely if generated
-let prisma: any = null;
-try {
-  if (process.env.DATABASE_URL) {
-    const PrismaModule = require("@prisma/client");
-    if (PrismaModule && PrismaModule.PrismaClient) {
-      prisma = new PrismaModule.PrismaClient();
-    }
-  }
-} catch (e) {
-  console.warn("Prisma Client initialization warning:", e);
-}
-
-// Middleware
+// Base Middlewares
 app.use(express.json());
+app.use(cookieParser());
+app.use(createSessionMiddleware());
+app.use(sessionAuthMiddleware);
+app.use(csrfProtection);
 
 // Express Rate Limiters
 const authLimiter = rateLimit({
@@ -53,7 +74,7 @@ app.use("/api/auth/register", authLimiter);
 app.use("/api/gemini/", aiLimiter);
 app.use("/api/lic/ai-recommendation", aiLimiter);
 
-// Mount Email Module Router
+// Mount Email Module Router (Protected by requireAuth inside router)
 app.use("/api/emails", createEmailRouter(prisma));
 
 // In-Memory Data Fallback Stores
@@ -61,17 +82,19 @@ let LIC_PLANS: LICPlan[] = [...LIC_KNOWLEDGE_BASE];
 let LIC_CUSTOMERS: LICCustomer[] = [...INITIAL_LIC_CUSTOMERS];
 let LIC_TASKS: CRMTask[] = [...INITIAL_CRM_TASKS];
 
-const USERS: any[] = [
-  {
+// In non-production testing, seed default admin in memory if not already present
+if (IN_MEMORY_USERS.length === 0 && process.env.NODE_ENV !== "production") {
+  IN_MEMORY_USERS.push({
     id: "U-ADMIN",
-    name: "Admin Manager",
+    fullName: "Admin Manager",
     email: "admin@newdigitalphotos.com",
     phone: "+91 99999 99999",
     passwordHash: bcrypt.hashSync("adminpassword", 10),
     role: "ADMIN",
     createdAt: "2026-06-14T08:55:54Z"
-  }
-];
+  });
+}
+const USERS = IN_MEMORY_USERS;
 
 const BOOKINGS: any[] = [];
 
@@ -430,45 +453,6 @@ const SERVICES = [
   }
 ];
 
-// Security Authentication Helper Middleware
-export interface AuthenticatedRequest extends Request {
-  user?: {
-    id: string;
-    email: string;
-    role: string;
-  };
-}
-
-function authenticateToken(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-  const authHeader = req.headers["authorization"];
-  const token = authHeader && authHeader.startsWith("Bearer ") ? authHeader.split(" ")[1] : null;
-
-  if (!token) {
-    // If no token is provided, proceed as guest or return 401 if strict endpoint
-    return next();
-  }
-
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET) as any;
-    req.user = decoded;
-    next();
-  } catch (err) {
-    return res.status(401).json({ error: "Invalid or expired access token." });
-  }
-}
-
-function requireRole(roles: string[]) {
-  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    if (!req.user) {
-      return res.status(401).json({ error: "Authentication required." });
-    }
-    if (!roles.includes(req.user.role)) {
-      return res.status(403).json({ error: "Access forbidden: insufficient privilege level." });
-    }
-    next();
-  };
-}
-
 // Lazy Gemini client initialization
 let aiClient: GoogleGenAI | null = null;
 function getGeminiClient() {
@@ -510,6 +494,20 @@ function parseCleanJson(text: string): any {
   }
 }
 
+// Health & Readiness Probes (Root and API paths for AWS App Runner & LB compatibility)
+app.get(["/health", "/api/health"], (req, res) => {
+  res.json({ status: "ok", timestamp: new Date().toISOString() });
+});
+
+app.get(["/ready", "/api/ready"], async (req, res) => {
+  const dbHealth = await checkDatabaseHealth();
+  if (dbHealth.healthy) {
+    return res.json({ status: "ready", database: dbHealth });
+  } else {
+    return res.status(503).json({ status: "unavailable", database: dbHealth });
+  }
+});
+
 // REST API Endpoints
 
 // 1. Get all services
@@ -517,12 +515,64 @@ app.get("/api/services", (req, res) => {
   res.json(SERVICES);
 });
 
-// 2. Get all bookings
-app.get("/api/bookings", authenticateToken, (req, res) => {
-  res.json(BOOKINGS);
+// 2. Get all bookings (Protected: Admin/Staff see all, Customers see only own)
+app.get("/api/bookings", requireAuth, (req: AuthenticatedRequest, res) => {
+  if (req.user!.role === "ADMIN" || req.user!.role === "STAFF") {
+    return res.json(BOOKINGS);
+  }
+  const userEmail = req.user!.email.toLowerCase();
+  const userId = req.user!.id;
+  const filtered = BOOKINGS.filter(b =>
+    (b.userId && b.userId === userId) ||
+    (b.email && b.email.toLowerCase() === userEmail)
+  );
+  res.json(filtered);
 });
 
-// Auth API Endpoints (with bcrypt password hashing & JWT token issue)
+// CSRF Token retrieval for SPA client
+app.get("/api/auth/csrf", (req, res) => {
+  const csrfToken = getOrCreateCsrfSecret(req);
+  res.cookie("XSRF-TOKEN", csrfToken, {
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+  });
+  res.json({ csrfToken });
+});
+
+// Authenticated session profile endpoint
+app.get("/api/auth/me", requireAuth, (req: AuthenticatedRequest, res) => {
+  res.json({
+    success: true,
+    user: {
+      id: req.user!.id,
+      name: req.user!.fullName,
+      fullName: req.user!.fullName,
+      email: req.user!.email,
+      phone: req.user!.phone,
+      role: req.user!.role.toLowerCase(),
+    },
+  });
+});
+
+// Session logout & safe cookie clearing
+app.post("/api/auth/logout", (req, res) => {
+  const cookieName = process.env.NODE_ENV === "production" ? "__Host-ndp_session" : "ndp_session";
+  if (req.session) {
+    req.session.destroy((err) => {
+      res.clearCookie(cookieName, { path: "/" });
+      if (err) {
+        return res.status(500).json({ error: "Failed to terminate session." });
+      }
+      return res.json({ success: true, message: "Logged out successfully." });
+    });
+  } else {
+    res.clearCookie(cookieName, { path: "/" });
+    res.json({ success: true, message: "Logged out successfully." });
+  }
+});
+
+// Register new user account
 app.post("/api/auth/register", async (req, res) => {
   try {
     const { name, email, phone, password } = req.body;
@@ -530,38 +580,55 @@ app.post("/api/auth/register", async (req, res) => {
       return res.status(400).json({ error: "Name, email, phone, and password are required." });
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
-    const userExists = USERS.find(u => u.email.toLowerCase() === normalizedEmail);
-    if (userExists) {
+    if (password.length < 6) {
+      return res.status(400).json({ error: "Password must be at least 6 characters." });
+    }
+
+    const normalizedEmail = normalizeEmail(email);
+    const existing = await findUserByEmail(normalizedEmail);
+    if (existing) {
       return res.status(400).json({ error: "An account with this email already exists." });
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
-    const newUser = {
-      id: `U-${1000 + USERS.length + 1}`,
-      name: name.trim(),
+    const newUser = await createNewUser({
+      fullName: name,
       email: normalizedEmail,
-      phone: phone.trim(),
-      passwordHash,
-      role: "CUSTOMER",
-      createdAt: new Date().toISOString()
-    };
+      phone,
+      password,
+      role: "CUSTOMER", // Registration strictly defaults to CUSTOMER
+    });
 
-    USERS.push(newUser);
+    req.session.regenerate((err) => {
+      if (err) {
+        return res.status(500).json({ error: "Session creation failed: " + err.message });
+      }
 
-    const token = jwt.sign(
-      { id: newUser.id, email: newUser.email, role: newUser.role },
-      JWT_SECRET,
-      { expiresIn: "7d" }
-    );
+      req.session.userId = newUser.id;
+      req.session.userRole = newUser.role;
+      req.session.userEmail = newUser.email;
 
-    const { passwordHash: _, ...userSubset } = newUser;
-    res.status(201).json({ success: true, user: userSubset, token });
+      const jwtSecret = getJwtSecret();
+      const token = jwtSecret
+        ? jwt.sign({ id: newUser.id, email: newUser.email, role: newUser.role }, jwtSecret, { expiresIn: "7d" })
+        : undefined;
+
+      const userSubset = {
+        id: newUser.id,
+        name: newUser.fullName,
+        fullName: newUser.fullName,
+        email: newUser.email,
+        phone: newUser.phone,
+        role: newUser.role.toLowerCase(),
+      };
+
+      res.status(201).json({ success: true, user: userSubset, token });
+    });
   } catch (err: any) {
     res.status(500).json({ error: "Registration failed: " + err.message });
   }
 });
 
+// Login user account
 app.post("/api/auth/login", async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -569,10 +636,10 @@ app.post("/api/auth/login", async (req, res) => {
       return res.status(400).json({ error: "Email and password are required." });
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
-    const user = USERS.find(u => u.email.toLowerCase() === normalizedEmail);
-    
-    if (!user) {
+    const normalizedEmail = normalizeEmail(email);
+    const user = await findUserByEmail(normalizedEmail);
+
+    if (!user || !user.passwordHash) {
       return res.status(401).json({ error: "Invalid email or password." });
     }
 
@@ -581,46 +648,525 @@ app.post("/api/auth/login", async (req, res) => {
       return res.status(401).json({ error: "Invalid email or password." });
     }
 
-    const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      JWT_SECRET,
-      { expiresIn: "7d" }
-    );
+    req.session.regenerate((err) => {
+      if (err) {
+        return res.status(500).json({ error: "Session creation failed: " + err.message });
+      }
 
-    const { passwordHash: _, ...userSubset } = user;
-    res.json({ success: true, user: userSubset, token });
+      req.session.userId = user.id;
+      req.session.userRole = user.role;
+      req.session.userEmail = user.email;
+
+      const jwtSecret = getJwtSecret();
+      const token = jwtSecret
+        ? jwt.sign({ id: user.id, email: user.email, role: user.role }, jwtSecret, { expiresIn: "7d" })
+        : undefined;
+
+      const userSubset = {
+        id: user.id,
+        name: user.fullName,
+        fullName: user.fullName,
+        email: user.email,
+        phone: user.phone,
+        role: user.role.toLowerCase(),
+      };
+
+      res.json({ success: true, user: userSubset, token });
+    });
   } catch (err: any) {
     res.status(500).json({ error: "Login failed: " + err.message });
   }
 });
 
-app.post("/api/auth/update", authenticateToken, async (req, res) => {
+// Update profile or password
+app.post("/api/auth/update", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const { id, name, phone, password } = req.body;
     if (!id) {
       return res.status(400).json({ error: "User ID is required." });
     }
 
-    const user = USERS.find(u => u.id === id);
-    if (!user) {
-      return res.status(404).json({ error: "User account not found." });
+    // Strict ownership verification: cannot modify other user accounts unless ADMIN
+    if (req.user!.id !== id && req.user!.role !== "ADMIN") {
+      return res.status(403).json({ error: "Access forbidden: cannot update another user's profile." });
     }
 
-    if (name !== undefined) user.name = name.trim();
-    if (phone !== undefined) user.phone = phone.trim();
+    let passwordHash: string | undefined;
     if (password !== undefined && password.trim() !== "") {
-      user.passwordHash = await bcrypt.hash(password, 10);
+      if (password.length < 6) {
+        return res.status(400).json({ error: "Password must be at least 6 characters." });
+      }
+      passwordHash = await bcrypt.hash(password, 10);
     }
 
-    const { passwordHash: _, ...userSubset } = user;
+    let updatedUser: any;
+    if (process.env.DATABASE_URL) {
+      try {
+        updatedUser = await prisma.user.update({
+          where: { id },
+          data: {
+            fullName: name !== undefined ? name.trim() : undefined,
+            phone: phone !== undefined ? phone.trim() : undefined,
+            passwordHash,
+          },
+        });
+      } catch (err) {
+        console.warn("DB update failed, attempting in-memory:", err);
+      }
+    }
+
+    if (!updatedUser) {
+      const inMem = IN_MEMORY_USERS.find(u => u.id === id);
+      if (!inMem) {
+        return res.status(404).json({ error: "User account not found." });
+      }
+      if (name !== undefined) inMem.fullName = name.trim();
+      if (phone !== undefined) inMem.phone = phone.trim();
+      if (passwordHash) inMem.passwordHash = passwordHash;
+      updatedUser = inMem;
+    }
+
+    const userSubset = {
+      id: updatedUser.id,
+      name: updatedUser.fullName,
+      fullName: updatedUser.fullName,
+      email: updatedUser.email,
+      phone: updatedUser.phone,
+      role: updatedUser.role.toLowerCase(),
+    };
+
     res.json({ success: true, user: userSubset });
   } catch (err: any) {
     res.status(500).json({ error: "Update failed: " + err.message });
   }
 });
 
-// Create booking
-app.post("/api/bookings", authenticateToken, (req, res) => {
+// ==========================================
+// GOOGLE SIGN-IN & OIDC ENDPOINTS
+// ==========================================
+
+// 1. Initiate Google OAuth Flow
+app.get("/api/auth/google", (req: AuthenticatedRequest, res) => {
+  if (!isGoogleAuthConfigured()) {
+    return res.status(503).json({
+      error: "Google OAuth is not configured on this server.",
+      details: "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET environment variables are required.",
+    });
+  }
+
+  const state = generateOAuthState();
+  const nonce = generateOAuthNonce();
+  const { codeVerifier, codeChallenge } = generatePkcePair();
+
+  req.session.oauthState = state;
+  req.session.oauthNonce = nonce;
+  req.session.oauthCodeVerifier = codeVerifier;
+
+  if (req.query.action === "link" && req.user) {
+    req.session.linkUserId = req.user.id;
+  }
+
+  const callbackUrl = getGoogleCallbackUrl(req);
+  const authUrl = generateGoogleAuthUrl({
+    state,
+    nonce,
+    codeChallenge,
+    redirectUri: callbackUrl,
+  });
+
+  if (req.query.format === "json") {
+    return res.json({ url: authUrl, state });
+  }
+
+  res.redirect(authUrl);
+});
+
+// 2. Google OAuth Callback
+app.get("/api/auth/google/callback", async (req, res) => {
+  try {
+    const { code, state, error } = req.query;
+
+    // Handle user consent denial or provider error
+    if (error) {
+      const errorMsg = String(error);
+      if (req.accepts("html")) {
+        return res.redirect(`/?auth_error=${encodeURIComponent(errorMsg)}`);
+      }
+      return res.status(400).json({ error: `Google OAuth Error: ${errorMsg}` });
+    }
+
+    if (!code || !state) {
+      if (req.accepts("html")) {
+        return res.redirect("/?auth_error=missing_code_or_state");
+      }
+      return res.status(400).json({ error: "Missing authorization code or state parameter." });
+    }
+
+    // CSRF State parameter validation
+    const savedState = req.session.oauthState;
+    if (!savedState || savedState !== state) {
+      if (req.accepts("html")) {
+        return res.redirect("/?auth_error=invalid_state");
+      }
+      return res.status(400).json({ error: "Invalid OAuth state parameter. Possible CSRF attempt." });
+    }
+
+    delete req.session.oauthState;
+    const codeVerifier = req.session.oauthCodeVerifier;
+    delete req.session.oauthCodeVerifier;
+    const expectedNonce = req.session.oauthNonce;
+    delete req.session.oauthNonce;
+
+    const callbackUrl = getGoogleCallbackUrl(req);
+    const { idToken } = await exchangeGoogleAuthCode({
+      code: String(code),
+      codeVerifier,
+      redirectUri: callbackUrl,
+    });
+
+    const payload = await verifyGoogleIdToken(idToken, expectedNonce);
+    const providerSubject = payload.sub;
+    const normalizedEmail = normalizeEmail(payload.email!);
+    const fullName = payload.name || "Customer";
+
+    // Scenario A: Existing Federated Identity found
+    const existingFederated = await findFederatedIdentity("GOOGLE", providerSubject);
+    if (existingFederated) {
+      return req.session.regenerate((err) => {
+        if (err) {
+          return res.status(500).json({ error: "Session regeneration failed: " + err.message });
+        }
+        req.session.userId = existingFederated.user.id;
+        req.session.userRole = existingFederated.user.role;
+        req.session.userEmail = existingFederated.user.email;
+
+        if (req.accepts("html")) {
+          return res.redirect("/?auth_success=logged_in");
+        }
+        return res.json({ success: true, user: existingFederated.user });
+      });
+    }
+
+    // Scenario B: Explicit Account Linking by Authenticated User
+    const linkUserId = req.session.linkUserId;
+    delete req.session.linkUserId;
+
+    if (linkUserId) {
+      const targetUser = await findUserById(linkUserId);
+      if (!targetUser) {
+        return res.status(404).json({ error: "Target user account for linking not found." });
+      }
+
+      await linkGoogleIdentityToUser({
+        userId: targetUser.id,
+        providerSubject,
+        email: normalizedEmail,
+      });
+
+      if (req.accepts("html")) {
+        return res.redirect("/?auth_success=linked");
+      }
+      return res.json({ success: true, message: "Google account successfully linked.", user: targetUser });
+    }
+
+    // Scenario C: Local Account Already Exists (Conflict Resolution Required)
+    const existingUser = await findUserByEmail(normalizedEmail);
+    if (existingUser) {
+      req.session.pendingGoogleLink = {
+        providerSubject,
+        email: normalizedEmail,
+        name: fullName,
+        timestamp: Date.now(),
+      };
+
+      if (req.accepts("html")) {
+        return res.redirect(
+          `/?auth_conflict=ACCOUNT_EXISTS_PASSWORD_REQUIRED&email=${encodeURIComponent(normalizedEmail)}`
+        );
+      }
+      return res.status(409).json({
+        conflict: true,
+        code: "ACCOUNT_EXISTS_PASSWORD_REQUIRED",
+        email: normalizedEmail,
+        message: "An account with this email already exists with password authentication. Please verify your password to link your Google account.",
+      });
+    }
+
+    // Scenario D: New Customer Registration via Google
+    const newUser = await createNewUser({
+      fullName,
+      email: normalizedEmail,
+      phone: null,
+      role: "CUSTOMER", // Strictly enforced CUSTOMER default
+    });
+
+    await linkGoogleIdentityToUser({
+      userId: newUser.id,
+      providerSubject,
+      email: normalizedEmail,
+    });
+
+    return req.session.regenerate((err) => {
+      if (err) {
+        return res.status(500).json({ error: "Session creation failed: " + err.message });
+      }
+      req.session.userId = newUser.id;
+      req.session.userRole = newUser.role;
+      req.session.userEmail = newUser.email;
+
+      if (req.accepts("html")) {
+        return res.redirect("/?auth_success=registered");
+      }
+      return res.status(201).json({ success: true, user: newUser });
+    });
+  } catch (err: any) {
+    console.error("Google OAuth Callback Error:", err);
+    if (req.accepts("html")) {
+      return res.redirect(`/?auth_error=${encodeURIComponent(err.message || "oauth_failed")}`);
+    }
+    return res.status(400).json({ error: "Google authentication failed: " + err.message });
+  }
+});
+
+// 3. Direct Google ID Token Authentication / One-Tap
+app.post("/api/auth/google/token", async (req: AuthenticatedRequest, res) => {
+  try {
+    const { idToken, credential } = req.body;
+    const token = idToken || credential;
+    if (!token) {
+      return res.status(400).json({ error: "Google ID token or credential is required." });
+    }
+
+    const payload = await verifyGoogleIdToken(token);
+    const providerSubject = payload.sub;
+    const normalizedEmail = normalizeEmail(payload.email!);
+    const fullName = payload.name || "Customer";
+
+    // Check if user is currently authenticated and linking
+    if (req.user) {
+      const linked = await linkGoogleIdentityToUser({
+        userId: req.user.id,
+        providerSubject,
+        email: normalizedEmail,
+      });
+      return res.json({ success: true, message: "Google account successfully linked to current session.", identity: linked });
+    }
+
+    // Scenario A: Existing Federated Identity found
+    const existingFederated = await findFederatedIdentity("GOOGLE", providerSubject);
+    if (existingFederated) {
+      return req.session.regenerate((err) => {
+        if (err) {
+          return res.status(500).json({ error: "Session regeneration failed: " + err.message });
+        }
+        req.session.userId = existingFederated.user.id;
+        req.session.userRole = existingFederated.user.role;
+        req.session.userEmail = existingFederated.user.email;
+
+        const jwtSecret = getJwtSecret();
+        const jwtToken = jwtSecret
+          ? jwt.sign(
+              { id: existingFederated.user.id, email: existingFederated.user.email, role: existingFederated.user.role },
+              jwtSecret,
+              { expiresIn: "7d" }
+            )
+          : undefined;
+
+        const userSubset = {
+          id: existingFederated.user.id,
+          name: existingFederated.user.fullName,
+          fullName: existingFederated.user.fullName,
+          email: existingFederated.user.email,
+          phone: existingFederated.user.phone,
+          role: existingFederated.user.role.toLowerCase(),
+        };
+
+        return res.json({ success: true, user: userSubset, token: jwtToken });
+      });
+    }
+
+    // Scenario B: Conflict Detection
+    const existingUser = await findUserByEmail(normalizedEmail);
+    if (existingUser) {
+      req.session.pendingGoogleLink = {
+        providerSubject,
+        email: normalizedEmail,
+        name: fullName,
+        timestamp: Date.now(),
+      };
+
+      return res.status(409).json({
+        conflict: true,
+        code: "ACCOUNT_EXISTS_PASSWORD_REQUIRED",
+        email: normalizedEmail,
+        message: "An account with this email already exists with password authentication. Please verify your password to link your Google account.",
+      });
+    }
+
+    // Scenario C: New Customer Registration
+    const newUser = await createNewUser({
+      fullName,
+      email: normalizedEmail,
+      phone: null,
+      role: "CUSTOMER", // Strictly CUSTOMER
+    });
+
+    await linkGoogleIdentityToUser({
+      userId: newUser.id,
+      providerSubject,
+      email: normalizedEmail,
+    });
+
+    return req.session.regenerate((err) => {
+      if (err) {
+        return res.status(500).json({ error: "Session creation failed: " + err.message });
+      }
+      req.session.userId = newUser.id;
+      req.session.userRole = newUser.role;
+      req.session.userEmail = newUser.email;
+
+      const jwtSecret = getJwtSecret();
+      const jwtToken = jwtSecret
+        ? jwt.sign({ id: newUser.id, email: newUser.email, role: newUser.role }, jwtSecret, { expiresIn: "7d" })
+        : undefined;
+
+      const userSubset = {
+        id: newUser.id,
+        name: newUser.fullName,
+        fullName: newUser.fullName,
+        email: newUser.email,
+        phone: newUser.phone,
+        role: newUser.role.toLowerCase(),
+      };
+
+      return res.status(201).json({ success: true, user: userSubset, token: jwtToken });
+    });
+  } catch (err: any) {
+    return res.status(400).json({ error: "Google authentication failed: " + err.message });
+  }
+});
+
+// 4. Resolve Conflict & Link Google Identity
+app.post("/api/auth/google/link", async (req, res) => {
+  try {
+    const { email, password, idToken } = req.body;
+    let targetEmail = email;
+    let providerSubject: string | undefined;
+
+    // Check if pending link is stored in session
+    if (req.session.pendingGoogleLink) {
+      const pending = req.session.pendingGoogleLink;
+      if (Date.now() - pending.timestamp < 15 * 60 * 1000) {
+        targetEmail = targetEmail || pending.email;
+        providerSubject = pending.providerSubject;
+      } else {
+        delete req.session.pendingGoogleLink;
+      }
+    }
+
+    // If idToken is supplied, verify it
+    if (idToken) {
+      const payload = await verifyGoogleIdToken(idToken);
+      targetEmail = targetEmail || payload.email;
+      providerSubject = payload.sub;
+    }
+
+    if (!targetEmail || !password) {
+      return res.status(400).json({ error: "Email and password are required to verify account ownership." });
+    }
+
+    if (!providerSubject) {
+      return res.status(400).json({ error: "No pending or provided Google identity found to link." });
+    }
+
+    const normalizedEmail = normalizeEmail(targetEmail);
+    const user = await findUserByEmail(normalizedEmail);
+    if (!user || !user.passwordHash) {
+      return res.status(401).json({ error: "Invalid email or password." });
+    }
+
+    const isMatch = await bcrypt.compare(password, user.passwordHash);
+    if (!isMatch) {
+      return res.status(401).json({ error: "Invalid email or password." });
+    }
+
+    // Link Google account to this authenticated user
+    await linkGoogleIdentityToUser({
+      userId: user.id,
+      providerSubject,
+      email: normalizedEmail,
+    });
+
+    delete req.session.pendingGoogleLink;
+
+    req.session.regenerate((err) => {
+      if (err) {
+        return res.status(500).json({ error: "Session creation failed: " + err.message });
+      }
+
+      req.session.userId = user.id;
+      req.session.userRole = user.role;
+      req.session.userEmail = user.email;
+
+      const jwtSecret = getJwtSecret();
+      const token = jwtSecret
+        ? jwt.sign({ id: user.id, email: user.email, role: user.role }, jwtSecret, { expiresIn: "7d" })
+        : undefined;
+
+      const userSubset = {
+        id: user.id,
+        name: user.fullName,
+        fullName: user.fullName,
+        email: user.email,
+        phone: user.phone,
+        role: user.role.toLowerCase(),
+      };
+
+      res.json({ success: true, message: "Google account linked successfully.", user: userSubset, token });
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: "Account linking failed: " + err.message });
+  }
+});
+
+// 5. Unlink Google Identity (Protected: Authenticated user with existing password)
+app.post("/api/auth/google/unlink", requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const userId = req.user!.id;
+    const user = await findUserById(userId);
+    if (!user) {
+      return res.status(404).json({ error: "User not found." });
+    }
+
+    // Prevent account lockout: user must have a password before unlinking Google
+    const userWithPassword = await findUserByEmail(user.email);
+    if (!userWithPassword?.passwordHash) {
+      return res.status(400).json({
+        error: "Cannot unlink Google account without a password configured. Please set a password first in your profile settings.",
+      });
+    }
+
+    if (process.env.DATABASE_URL && prisma) {
+      await prisma.federatedIdentity.deleteMany({
+        where: { userId, provider: "GOOGLE" },
+      });
+    } else {
+      const idx = IN_MEMORY_FEDERATED_IDENTITIES.findIndex(
+        fi => fi.userId === userId && fi.provider === "GOOGLE"
+      );
+      if (idx !== -1) {
+        IN_MEMORY_FEDERATED_IDENTITIES.splice(idx, 1);
+      }
+    }
+
+    res.json({ success: true, message: "Google account unlinked successfully." });
+  } catch (err: any) {
+    res.status(500).json({ error: "Failed to unlink Google account: " + err.message });
+  }
+});
+
+// Create booking (Protected: authenticated user)
+app.post("/api/bookings", requireAuth, (req: AuthenticatedRequest, res) => {
   const { serviceId, customerName, email, phone, date, timeSlot, customisedInstructions, customInstructions } = req.body;
   if (!serviceId || !customerName || !email || !phone || !date || !timeSlot) {
     return res.status(400).json({ error: "All booking details are required." });
@@ -631,18 +1177,18 @@ app.post("/api/bookings", authenticateToken, (req, res) => {
     return res.status(404).json({ error: "Service not found." });
   }
 
-  const userObj = USERS.find(u => u.email.toLowerCase() === email.trim().toLowerCase());
-  const userPrefix = userObj?.id ? userObj.id.replace("U-", "ND-") : "ND-1192";
+  const userPrefix = req.user?.id ? req.user.id.replace("U-", "ND-") : "ND-1192";
   const userBookingsCount = BOOKINGS.filter(b => b.email.toLowerCase() === email.trim().toLowerCase()).length;
   const invoiceSuffix = String(userBookingsCount + 1).padStart(3, "0");
   const invoiceNo = `${userPrefix}-${invoiceSuffix}`;
 
   const newBooking = {
     id: `B-${1000 + BOOKINGS.length + 1}`,
+    userId: req.user!.id,
     serviceId,
     serviceName: serviceObj.name,
     customerName,
-    email,
+    email: email.trim().toLowerCase(),
     phone,
     date,
     timeSlot,
@@ -659,8 +1205,8 @@ app.post("/api/bookings", authenticateToken, (req, res) => {
   res.json({ success: true, booking: newBooking });
 });
 
-// Update booking status
-app.patch("/api/bookings/:id/status", authenticateToken, (req, res) => {
+// Update booking status (Protected: Admin & Staff only)
+app.patch("/api/bookings/:id/status", requireAuth, requireRole(["ADMIN", "STAFF"]), (req: AuthenticatedRequest, res) => {
   const { id } = req.params;
   const { status, adminMessage, requiredAdditionalInfo } = req.body;
   const booking = BOOKINGS.find(b => b.id === id);
@@ -678,13 +1224,19 @@ app.patch("/api/bookings/:id/status", authenticateToken, (req, res) => {
   res.json({ success: true, booking });
 });
 
-// Upload document
-app.post("/api/bookings/:id/documents", authenticateToken, (req, res) => {
+// Upload document (Protected: Owner or Admin/Staff)
+app.post("/api/bookings/:id/documents", requireAuth, (req: AuthenticatedRequest, res) => {
   const { id } = req.params;
   const { name, size, type, url } = req.body;
   const booking = BOOKINGS.find(b => b.id === id);
   if (!booking) {
     return res.status(404).json({ error: "Booking not found." });
+  }
+
+  // Ownership verification
+  const isOwner = (booking.userId && booking.userId === req.user!.id) || (booking.email && booking.email.toLowerCase() === req.user!.email.toLowerCase());
+  if (!isOwner && req.user!.role !== "ADMIN" && req.user!.role !== "STAFF") {
+    return res.status(403).json({ error: "Access forbidden: cannot upload documents to another user's booking." });
   }
 
   const doc = {
@@ -695,7 +1247,6 @@ app.post("/api/bookings/:id/documents", authenticateToken, (req, res) => {
     uploadedAt: new Date().toISOString()
   };
 
-  // Enforce single document upload slot (replaces previous file to prevent duplicates)
   booking.documentsUploaded = [doc];
   if (booking.status === "Documents Required") {
     booking.status = "In Progress";
@@ -704,20 +1255,26 @@ app.post("/api/bookings/:id/documents", authenticateToken, (req, res) => {
   res.json({ success: true, booking });
 });
 
-// Delete document from booking
-app.delete("/api/bookings/:id/documents", authenticateToken, (req, res) => {
+// Delete document from booking (Protected: Owner or Admin/Staff)
+app.delete("/api/bookings/:id/documents", requireAuth, (req: AuthenticatedRequest, res) => {
   const { id } = req.params;
   const booking = BOOKINGS.find(b => b.id === id);
   if (!booking) {
     return res.status(404).json({ error: "Booking not found." });
   }
 
+  // Ownership verification
+  const isOwner = (booking.userId && booking.userId === req.user!.id) || (booking.email && booking.email.toLowerCase() === req.user!.email.toLowerCase());
+  if (!isOwner && req.user!.role !== "ADMIN" && req.user!.role !== "STAFF") {
+    return res.status(403).json({ error: "Access forbidden: cannot delete documents from another user's booking." });
+  }
+
   booking.documentsUploaded = [];
   res.json({ success: true, booking, message: "Document removed successfully." });
 });
 
-// Delete or cancel a booking
-app.delete("/api/bookings/:id", authenticateToken, (req, res) => {
+// Delete or cancel a booking (Protected: Owner can cancel, Admin can hard delete)
+app.delete("/api/bookings/:id", requireAuth, (req: AuthenticatedRequest, res) => {
   const { id } = req.params;
   const { by } = req.query;
   const index = BOOKINGS.findIndex(b => b.id === id);
@@ -725,10 +1282,21 @@ app.delete("/api/bookings/:id", authenticateToken, (req, res) => {
     return res.status(404).json({ error: "Booking not found." });
   }
 
+  const booking = BOOKINGS[index];
+  const isOwner = (booking.userId && booking.userId === req.user!.id) || (booking.email && booking.email.toLowerCase() === req.user!.email.toLowerCase());
+
   if (by === "customer") {
-    BOOKINGS[index].status = "Cancelled";
-    BOOKINGS[index].cancelledByCustomer = true;
-    return res.json({ success: true, message: "Booking cancelled by customer successfully.", booking: BOOKINGS[index] });
+    if (!isOwner && req.user!.role !== "ADMIN" && req.user!.role !== "STAFF") {
+      return res.status(403).json({ error: "Access forbidden: cannot cancel another user's booking." });
+    }
+    booking.status = "Cancelled";
+    booking.cancelledByCustomer = true;
+    return res.json({ success: true, message: "Booking cancelled by customer successfully.", booking });
+  }
+
+  // Hard delete is strictly ADMIN only
+  if (req.user!.role !== "ADMIN") {
+    return res.status(403).json({ error: "Access forbidden: only administrators can delete booking records." });
   }
 
   BOOKINGS.splice(index, 1);
@@ -740,13 +1308,19 @@ app.delete("/api/bookings/:id", authenticateToken, (req, res) => {
 // ==========================================
 
 // Get all orders (supports search & filter, sorted newest first)
-app.get("/api/orders", async (req, res) => {
+// Admin and Staff view all orders; Customers only view orders matching their email
+app.get("/api/orders", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const { q, status, source } = req.query;
-    
-    if (prisma) {
+    const userRole = req.user!.role;
+    const userEmail = req.user!.email.toLowerCase();
+
+    if (process.env.DATABASE_URL && prisma) {
       try {
         const where: any = {};
+        if (userRole === "CUSTOMER") {
+          where.customerEmail = { equals: userEmail, mode: "insensitive" };
+        }
         if (status && status !== "ALL") {
           where.status = status;
         }
@@ -768,11 +1342,14 @@ app.get("/api/orders", async (req, res) => {
           where,
           orderBy: { createdAt: "desc" }
         });
-        
+
         // Merge with in-memory orders for seamless display if DB has few records
         const dbOrderIds = new Set(dbOrders.map((o: any) => o.orderId));
         let memoryFiltered = [...ORDERS].filter(o => !dbOrderIds.has(o.orderId));
 
+        if (userRole === "CUSTOMER") {
+          memoryFiltered = memoryFiltered.filter(o => o.customerEmail && o.customerEmail.toLowerCase() === userEmail);
+        }
         if (status && status !== "ALL") {
           memoryFiltered = memoryFiltered.filter(o => o.status === status);
         }
@@ -781,7 +1358,7 @@ app.get("/api/orders", async (req, res) => {
         }
         if (q && typeof q === "string" && q.trim()) {
           const term = q.trim().toLowerCase();
-          memoryFiltered = memoryFiltered.filter(o => 
+          memoryFiltered = memoryFiltered.filter(o =>
             (o.orderId && o.orderId.toLowerCase().includes(term)) ||
             (o.customerName && o.customerName.toLowerCase().includes(term)) ||
             (o.customerEmail && o.customerEmail.toLowerCase().includes(term)) ||
@@ -790,7 +1367,7 @@ app.get("/api/orders", async (req, res) => {
           );
         }
 
-        const combined = [...dbOrders, ...memoryFiltered].sort((a, b) => 
+        const combined = [...dbOrders, ...memoryFiltered].sort((a, b) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
 
@@ -803,6 +1380,9 @@ app.get("/api/orders", async (req, res) => {
     // In-memory fallback
     let result = [...ORDERS];
 
+    if (userRole === "CUSTOMER") {
+      result = result.filter(o => o.customerEmail && o.customerEmail.toLowerCase() === userEmail);
+    }
     if (status && status !== "ALL") {
       result = result.filter(o => o.status === status);
     }
@@ -811,7 +1391,7 @@ app.get("/api/orders", async (req, res) => {
     }
     if (q && typeof q === "string" && q.trim()) {
       const term = q.trim().toLowerCase();
-      result = result.filter(o => 
+      result = result.filter(o =>
         (o.orderId && o.orderId.toLowerCase().includes(term)) ||
         (o.customerName && o.customerName.toLowerCase().includes(term)) ||
         (o.customerEmail && o.customerEmail.toLowerCase().includes(term)) ||
@@ -827,17 +1407,20 @@ app.get("/api/orders", async (req, res) => {
   }
 });
 
-// Create a new order
-app.post("/api/orders", async (req, res) => {
+// Create a new order (Protected: authenticated user)
+app.post("/api/orders", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const { customerName, customerEmail, customerPhone, source, notes, attachments, status } = req.body;
-    
+
     const count = ORDERS.length;
     const now = new Date();
     const orderId = generateOrderId(count);
     const initialStatus = status || "ENQUIRY_RECEIVED";
     const initialSource = source || "WEBSITE";
     const nowIso = now.toISOString();
+
+    const orderCustomerEmail = req.user!.role === "CUSTOMER" ? req.user!.email : (customerEmail || req.user!.email);
+    const orderCustomerName = req.user!.role === "CUSTOMER" && !customerName ? req.user!.fullName : (customerName || req.user!.fullName || "Customer");
 
     const timeline = [
       {
@@ -851,9 +1434,9 @@ app.post("/api/orders", async (req, res) => {
     const newOrder = {
       id: "ord-" + Date.now(),
       orderId,
-      customerName: customerName || "Guest Customer",
-      customerEmail: customerEmail || "",
-      customerPhone: customerPhone || "",
+      customerName: orderCustomerName,
+      customerEmail: orderCustomerEmail,
+      customerPhone: customerPhone || req.user!.phone || "",
       source: initialSource,
       status: initialStatus,
       notes: notes || "",
@@ -863,7 +1446,7 @@ app.post("/api/orders", async (req, res) => {
       updatedAt: nowIso
     };
 
-    if (prisma) {
+    if (process.env.DATABASE_URL && prisma) {
       try {
         const createdPrismaOrder = await prisma.order.create({
           data: {
@@ -892,12 +1475,12 @@ app.post("/api/orders", async (req, res) => {
   }
 });
 
-// Get single order by id or orderId
-app.get("/api/orders/:id", async (req, res) => {
+// Get single order by id or orderId (Protected: Owner or Admin/Staff)
+app.get("/api/orders/:id", requireAuth, async (req: AuthenticatedRequest, res) => {
   const { id } = req.params;
   let order = ORDERS.find(o => o.id === id || o.orderId === id);
-  
-  if (!order && prisma) {
+
+  if (!order && process.env.DATABASE_URL && prisma) {
     try {
       order = await prisma.order.findFirst({
         where: {
@@ -910,18 +1493,26 @@ app.get("/api/orders/:id", async (req, res) => {
   if (!order) {
     return res.status(404).json({ error: "Order not found" });
   }
+
+  // Ownership verification for customers
+  if (req.user!.role === "CUSTOMER") {
+    if (order.customerEmail && order.customerEmail.toLowerCase() !== req.user!.email.toLowerCase()) {
+      return res.status(403).json({ error: "Access forbidden: cannot view another user's order." });
+    }
+  }
+
   res.json(order);
 });
 
-// Update order status & append to timeline
-app.patch("/api/orders/:id/status", async (req, res) => {
+// Update order status & append to timeline (Protected: Admin & Staff only)
+app.patch("/api/orders/:id/status", requireAuth, requireRole(["ADMIN", "STAFF"]), async (req: AuthenticatedRequest, res) => {
   try {
     const { id } = req.params;
     const { status, note } = req.body;
 
     let order = ORDERS.find(o => o.id === id || o.orderId === id);
 
-    if (!order && prisma) {
+    if (!order && process.env.DATABASE_URL && prisma) {
       try {
         order = await prisma.order.findFirst({ where: { OR: [{ id }, { orderId: id }] } });
       } catch (e) {}
@@ -947,7 +1538,7 @@ app.patch("/api/orders/:id/status", async (req, res) => {
     }
     order.timeline.push(timelineEntry);
 
-    if (prisma) {
+    if (process.env.DATABASE_URL && prisma) {
       try {
         await prisma.order.update({
           where: { id: order.id },
@@ -968,8 +1559,8 @@ app.patch("/api/orders/:id/status", async (req, res) => {
   }
 });
 
-// Update order notes
-app.patch("/api/orders/:id/notes", async (req, res) => {
+// Update order notes (Protected: Admin & Staff only)
+app.patch("/api/orders/:id/notes", requireAuth, requireRole(["ADMIN", "STAFF"]), async (req: AuthenticatedRequest, res) => {
   try {
     const { id } = req.params;
     const { notes } = req.body;
@@ -982,7 +1573,7 @@ app.patch("/api/orders/:id/notes", async (req, res) => {
     order.notes = notes;
     order.updatedAt = new Date().toISOString();
 
-    if (prisma) {
+    if (process.env.DATABASE_URL && prisma) {
       try {
         await prisma.order.update({
           where: { id: order.id },
@@ -997,15 +1588,28 @@ app.patch("/api/orders/:id/notes", async (req, res) => {
   }
 });
 
-// Add attachment to order
-app.post("/api/orders/:id/attachments", async (req, res) => {
+// Add attachment to order (Protected: Owner or Admin/Staff)
+app.post("/api/orders/:id/attachments", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const { id } = req.params;
     const { name, size, type, url } = req.body;
 
     let order = ORDERS.find(o => o.id === id || o.orderId === id);
+    if (!order && process.env.DATABASE_URL && prisma) {
+      try {
+        order = await prisma.order.findFirst({ where: { OR: [{ id }, { orderId: id }] } });
+      } catch (e) {}
+    }
+
     if (!order) {
       return res.status(404).json({ error: "Order not found" });
+    }
+
+    // Ownership check for customers
+    if (req.user!.role === "CUSTOMER") {
+      if (order.customerEmail && order.customerEmail.toLowerCase() !== req.user!.email.toLowerCase()) {
+        return res.status(403).json({ error: "Access forbidden: cannot attach files to another user's order." });
+      }
     }
 
     const attachment = {
@@ -1023,7 +1627,7 @@ app.post("/api/orders/:id/attachments", async (req, res) => {
     order.attachments.push(attachment);
     order.updatedAt = new Date().toISOString();
 
-    if (prisma) {
+    if (process.env.DATABASE_URL && prisma) {
       try {
         await prisma.order.update({
           where: { id: order.id },
@@ -1063,7 +1667,7 @@ app.post("/api/gemini/chat", async (req, res) => {
       parts: [{ text: message }]
     });
 
-    const systemInstruction = `You are the expert, premium, and friendly AI Service Assistant for "New Digital Photos & Studio", a family-owned premium photo studio serving families and senior citizens since 2011 located at No 1, Naval Building, Oill Mill Bus Stop, Thanjavur Rd, Malayappa Nagar, Tiruchirappalli, Tamil Nadu. 
+    const systemInstruction = `You are the expert, premium, and friendly AI Service Assistant for "New Digital Photos & Studio", a family-owned premium photo studio serving families and senior citizens since 2011 located at No 1, Naval Building, Oill Mill Bus Stop, Thanjavur Rd, Malayappa Nagar, Tiruchirappalli, Tamil Nadu.
 We operate with Apple-like minimalism, extreme trustworthiness, and precision. Our list of premium services covers:
 1. Photos: Instant Passport Photos (150 INR), Premium Photo Printing (50 INR), Digital Photo Restoration (1200 INR), Custom Photo Framing (800 INR).
 2. Government Filing: PAN Card applications/corrections (250 INR), Aadhaar Registration/Corrections advisory (150 INR), New Passport application assistance (500 INR), Passport Renewal filing advisory (450 INR).
@@ -1118,9 +1722,9 @@ Return a raw JSON array only containing top 1-3 matches with serviceId, matchPer
     throw new Error("Invalid search output format");
   } catch (err: any) {
     const cleanedQuery = (req.body.query || "").toLowerCase();
-    const fallbacks = SERVICES.filter(s => 
-      s.name.toLowerCase().includes(cleanedQuery) || 
-      s.description.toLowerCase().includes(cleanedQuery) || 
+    const fallbacks = SERVICES.filter(s =>
+      s.name.toLowerCase().includes(cleanedQuery) ||
+      s.description.toLowerCase().includes(cleanedQuery) ||
       s.category.toLowerCase().includes(cleanedQuery)
     ).map(s => ({
       serviceId: s.id,
@@ -1137,9 +1741,9 @@ Return a raw JSON array only containing top 1-3 matches with serviceId, matchPer
 
 // 1. LIC Knowledge Base Multi-Filter Query
 app.get("/api/lic/knowledge", (req, res) => {
-  const { 
-    search, category, status, minAge, maxAge, minTerm, maxTerm, 
-    minSumAssured, childPlan, retirementPlan, mode, goal 
+  const {
+    search, category, status, minAge, maxAge, minTerm, maxTerm,
+    minSumAssured, childPlan, retirementPlan, mode, goal
   } = req.query;
 
   let results = [...LIC_PLANS];
@@ -1181,9 +1785,9 @@ app.get("/api/lic/knowledge", (req, res) => {
 
   if (search) {
     const q = String(search).toLowerCase();
-    results = results.filter(p => 
-      p.planNo.includes(q) || 
-      p.name.toLowerCase().includes(q) || 
+    results = results.filter(p =>
+      p.planNo.includes(q) ||
+      p.name.toLowerCase().includes(q) ||
       p.summary.toLowerCase().includes(q) ||
       p.uin.toLowerCase().includes(q)
     );
@@ -1192,8 +1796,8 @@ app.get("/api/lic/knowledge", (req, res) => {
   res.json(results);
 });
 
-// 2. Add or Update Plan in Knowledge Base
-app.post("/api/lic/knowledge", (req, res) => {
+// 2. Add or Update Plan in Knowledge Base (Protected: Admin & Staff only)
+app.post("/api/lic/knowledge", requireAuth, requireRole(["ADMIN", "STAFF"]), (req: AuthenticatedRequest, res) => {
   const newPlan: LICPlan = req.body;
   if (!newPlan.planNo || !newPlan.name) {
     return res.status(400).json({ error: "Plan number and plan name are required." });
@@ -1227,10 +1831,10 @@ app.post("/api/lic/compare-plans", (req, res) => {
   }
 
   const results = compareLICPlans(
-    planNos, 
-    age || 30, 
-    gender || "Male", 
-    sumAssured || 500000, 
+    planNos,
+    age || 30,
+    gender || "Male",
+    sumAssured || 500000,
     mode || "Yearly",
     StandardActuarialProvider
   );
@@ -1313,8 +1917,8 @@ Return a raw JSON object strictly matching:
   }
 });
 
-// 6. CRM Customers List & Search
-app.get("/api/lic/crm/customers", (req, res) => {
+// 6. CRM Customers List & Search (Protected: Admin & Staff only)
+app.get("/api/lic/crm/customers", requireAuth, requireRole(["ADMIN", "STAFF"]), (req: AuthenticatedRequest, res) => {
   const { search, stage, goal } = req.query;
   let results = [...LIC_CUSTOMERS];
 
@@ -1328,9 +1932,9 @@ app.get("/api/lic/crm/customers", (req, res) => {
 
   if (search) {
     const q = String(search).toLowerCase();
-    results = results.filter(c => 
-      c.name.toLowerCase().includes(q) || 
-      c.phone.includes(q) || 
+    results = results.filter(c =>
+      c.name.toLowerCase().includes(q) ||
+      c.phone.includes(q) ||
       (c.email && c.email.toLowerCase().includes(q))
     );
   }
@@ -1338,15 +1942,15 @@ app.get("/api/lic/crm/customers", (req, res) => {
   res.json(results);
 });
 
-// 7. Create or Edit Customer Profile (With Duplicate Detection)
-app.post("/api/lic/crm/customers", (req, res) => {
+// 7. Create or Edit Customer Profile (Protected: Admin & Staff only, With Duplicate Detection)
+app.post("/api/lic/crm/customers", requireAuth, requireRole(["ADMIN", "STAFF"]), (req: AuthenticatedRequest, res) => {
   const customerData: LICCustomer = req.body;
   if (!customerData.name || !customerData.phone) {
     return res.status(400).json({ error: "Customer name and phone number are required." });
   }
 
   const normalizedPhone = customerData.phone.replace(/\D/g, "");
-  
+
   if (customerData.id) {
     const idx = LIC_CUSTOMERS.findIndex(c => c.id === customerData.id);
     if (idx !== -1) {
@@ -1358,9 +1962,9 @@ app.post("/api/lic/crm/customers", (req, res) => {
   // Duplicate Check
   const duplicate = LIC_CUSTOMERS.find(c => c.phone.replace(/\D/g, "") === normalizedPhone);
   if (duplicate && !req.body.allowDuplicate) {
-    return res.status(409).json({ 
+    return res.status(409).json({
       error: "Potential duplicate customer lead found with phone " + customerData.phone,
-      existingCustomer: duplicate 
+      existingCustomer: duplicate
     });
   }
 
@@ -1389,8 +1993,8 @@ app.post("/api/lic/crm/customers", (req, res) => {
   res.status(201).json({ success: true, customer: newCustomer });
 });
 
-// 8. Log Customer Activity
-app.post("/api/lic/crm/activities", (req, res) => {
+// 8. Log Customer Activity (Protected: Admin & Staff only)
+app.post("/api/lic/crm/activities", requireAuth, requireRole(["ADMIN", "STAFF"]), (req: AuthenticatedRequest, res) => {
   const { customerId, type, description, author } = req.body;
   const customer = LIC_CUSTOMERS.find(c => c.id === customerId);
   if (!customer) {
@@ -1411,13 +2015,13 @@ app.post("/api/lic/crm/activities", (req, res) => {
   res.json({ success: true, activity });
 });
 
-// 9. CRM Tasks List
-app.get("/api/lic/crm/tasks", (req, res) => {
+// 9. CRM Tasks List (Protected: Admin & Staff only)
+app.get("/api/lic/crm/tasks", requireAuth, requireRole(["ADMIN", "STAFF"]), (req: AuthenticatedRequest, res) => {
   res.json(LIC_TASKS);
 });
 
-// 10. Add New CRM Task
-app.post("/api/lic/crm/tasks", (req, res) => {
+// 10. Add New CRM Task (Protected: Admin & Staff only)
+app.post("/api/lic/crm/tasks", requireAuth, requireRole(["ADMIN", "STAFF"]), (req: AuthenticatedRequest, res) => {
   const { customerId, customerName, type, title, dueDate, priority, notes } = req.body;
   if (!customerId || !title || !dueDate) {
     return res.status(400).json({ error: "Customer, title, and due date are required." });
@@ -1439,8 +2043,8 @@ app.post("/api/lic/crm/tasks", (req, res) => {
   res.status(201).json({ success: true, task: newTask });
 });
 
-// 11. Update Task Status
-app.patch("/api/lic/crm/tasks/:id", (req, res) => {
+// 11. Update Task Status (Protected: Admin & Staff only)
+app.patch("/api/lic/crm/tasks/:id", requireAuth, requireRole(["ADMIN", "STAFF"]), (req: AuthenticatedRequest, res) => {
   const { id } = req.params;
   const { status, notes } = req.body;
   const task = LIC_TASKS.find(t => t.id === id);
@@ -1454,10 +2058,10 @@ app.patch("/api/lic/crm/tasks/:id", (req, res) => {
   res.json({ success: true, task });
 });
 
-// 12. Brochure & Document Importer Simulator
-app.post("/api/lic/importer/upload", (req, res) => {
+// 12. Brochure & Document Importer Simulator (Protected: Admin & Staff only)
+app.post("/api/lic/importer/upload", requireAuth, requireRole(["ADMIN", "STAFF"]), (req: AuthenticatedRequest, res) => {
   const { fileName } = req.body;
-  
+
   const simulatedExtractedPlan: LICPlan = {
     planNo: "888-IMP",
     name: "LIC Auto-Parsed Policy (" + (fileName || "Brochure.pdf") + ")",
@@ -1509,6 +2113,8 @@ app.use((err: any, req: Request, res: Response, next: NextFunction) => {
 
 // Server Startup
 async function startServer() {
+  await assertDatabaseConnectionOnStartup();
+
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -1523,9 +2129,34 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  const server = app.listen(PORT, "0.0.0.0", () => {
     console.log(`Enterprise Server running securely on http://0.0.0.0:${PORT}`);
   });
+
+  const shutdown = async (signal: string) => {
+    console.log(`Received ${signal}. Starting graceful shutdown...`);
+    server.close(async () => {
+      console.log("HTTP server closed to new requests.");
+      await disconnectDatabase();
+      console.log("Database connections drained and closed. Exiting process.");
+      process.exit(0);
+    });
+
+    // Force exit if graceful shutdown takes longer than 10 seconds
+    setTimeout(() => {
+      console.error("Graceful shutdown timeout exceeded. Forcefully exiting.");
+      process.exit(1);
+    }, 10000).unref();
+  };
+
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
+
+  return server;
 }
 
-startServer();
+if (process.env.NODE_ENV !== "test") {
+  startServer();
+}
+
+export { app, startServer };
