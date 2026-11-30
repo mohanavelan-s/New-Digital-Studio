@@ -582,16 +582,12 @@ export function EmailInbox({ language, onOpenSettings }: EmailInboxProps) {
           {/* Email Body Content */}
           <div className="border border-neutral-200/80 dark:border-neutral-800 p-5 rounded-2xl bg-white dark:bg-[#121213] space-y-4">
             <h4 className="text-[11px] font-mono uppercase text-neutral-400 tracking-wider">Email Body Message</h4>
-            {selectedEmail.bodyHtml ? (
-              <div 
-                className="text-xs text-neutral-800 dark:text-neutral-200 leading-relaxed prose dark:prose-invert max-w-none"
-                dangerouslySetInnerHTML={{ __html: selectedEmail.bodyHtml }}
-              />
-            ) : (
-              <pre className="text-xs text-neutral-800 dark:text-neutral-200 whitespace-pre-wrap font-sans leading-relaxed">
-                {selectedEmail.bodyPlain || "(No Message Body)"}
-              </pre>
-            )}
+            <pre className="text-xs text-neutral-800 dark:text-neutral-200 whitespace-pre-wrap font-sans leading-relaxed">
+              {selectedEmail.bodyPlain ||
+                (selectedEmail.bodyHtml
+                  ? selectedEmail.bodyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+                  : "(No Message Body)")}
+            </pre>
           </div>
 
           {/* Attachments Section */}

@@ -142,7 +142,7 @@ export default function ReviewsSection({ language }: ReviewsSectionProps) {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#26221E] dark:bg-[#C89D54] hover:bg-[#9A7132] dark:hover:bg-[#D5AD67] text-[#FCFAF6] dark:text-[#0C0B09] text-xs font-semibold transition-colors whitespace-nowrap"
             >
               <span>
-                {langKey("Read all 104 on Google Maps", "அனைத்து 104 விமர்சனங்களையும் காண்க")}
+                {langKey("Read 100+ on Google Maps", "100+ விமர்சனங்களைக் காண்க")}
               </span>
               <ExternalLink aria-hidden="true" className="w-3.5 h-3.5" />
             </a>

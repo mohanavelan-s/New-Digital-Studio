@@ -543,10 +543,12 @@ export function DraftOrdersTab({ language, onOrderCreated }: DraftOrdersTabProps
                             <p><strong>From:</strong> {draft.email.fromName} &lt;{draft.email.fromEmail}&gt;</p>
                             <p><strong>Received:</strong> {new Date(draft.email.receivedAt).toLocaleString()}</p>
                           </div>
-                          <div 
-                            className="prose prose-sm dark:prose-invert max-w-none text-xs leading-relaxed max-h-60 overflow-y-auto"
-                            dangerouslySetInnerHTML={{ __html: draft.email.bodyHtml || draft.email.bodyPlain || "No body text" }}
-                          />
+                          <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed max-h-60 overflow-y-auto">
+                            {draft.email.bodyPlain ||
+                              (draft.email.bodyHtml
+                                ? draft.email.bodyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+                                : "No body text")}
+                          </pre>
                         </div>
                       )}
                     </div>

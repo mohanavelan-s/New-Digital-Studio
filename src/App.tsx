@@ -606,13 +606,25 @@ export default function App() {
                     "போட்டோ, பிரேம் அல்லது ஆவண உதவி தேவையா? ஆயில் மில் பஸ் ஸ்டாப் அருகே உள்ள எங்கள் ஸ்டுடியோவிற்கு நேரில் வாருங்கள்."
                   )}
                 </p>
-                <a
-                  href={STUDIO_INFO.phones[0].href}
-                  className="inline-flex items-center gap-2 text-xs font-semibold text-[#9A7132] dark:text-[#C89D54] hover:underline underline-offset-4 whitespace-nowrap shrink-0 tabular-nums"
-                >
-                  <Phone aria-hidden="true" className="w-3.5 h-3.5" />
-                  <span>{langKey(`Call ${STUDIO_INFO.phones[0].display}`, `அழைக்க ${STUDIO_INFO.phones[0].display}`)}</span>
-                </a>
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold text-[#9A7132] dark:text-[#C89D54] whitespace-nowrap shrink-0 tabular-nums">
+                  <Phone aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                  <span>{langKey("Call", "அழைக்க")}</span>
+                  <a
+                    href={STUDIO_INFO.phones[0].href}
+                    className="hover:underline underline-offset-4"
+                  >
+                    {STUDIO_INFO.phones[0].display}
+                  </a>
+                  <span aria-hidden="true" className="opacity-50">
+                    /
+                  </span>
+                  <a
+                    href={STUDIO_INFO.phones[1].href}
+                    className="hover:underline underline-offset-4"
+                  >
+                    {STUDIO_INFO.phones[1].display}
+                  </a>
+                </div>
               </div>
             </div>
           </section>

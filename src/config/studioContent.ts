@@ -1,4 +1,4 @@
-import heroStudioImg from "../assets/images/studio_storefront.png";
+import heroStudioImg from "../assets/images/studio_storefront.jpg";
 import framingImg from "../assets/images/portfolio_custom_teak_framing_1795962657491.jpg";
 import passportImg from "../assets/images/portfolio_passport_portraiture_1795962659152.jpg";
 import restorationImg from "../assets/images/portfolio_photo_restoration_1795962656590.jpg";
@@ -72,7 +72,7 @@ export interface GoogleMapsReview {
 
 export const GOOGLE_MAPS_SUMMARY = {
   rating: "4.9",
-  totalReviews: 104,
+  totalReviews: "100+",
   placeName: "New Digital Photos",
   placeId: "ChIJWXTOSJ31qjsRGUm2X0Uy_3Q",
   locationLabelEn: "Oil Mill Bus Stop, Malayappa Nagar, Tiruchirappalli",
