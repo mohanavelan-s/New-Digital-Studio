@@ -20,6 +20,10 @@ import {
   Language,
   buildWhatsAppUrl
 } from "./config/studioContent";
+import {
+  applyServiceSeoToDocument,
+  getServiceIdFromPathname
+} from "./config/serviceSeo";
 import StudioNavbar from "./components/StudioNavbar";
 import StudioHeritageSection from "./components/StudioHeritageSection";
 import ServicesSection from "./components/ServicesSection";
@@ -42,7 +46,15 @@ export default function App() {
     return false;
   });
 
-  const [selectedService, setSelectedService] = useState<Service | null>(null);
+  const [selectedService, setSelectedService] = useState<Service | null>(() => {
+    if (typeof window !== "undefined") {
+      const initialServiceId = getServiceIdFromPathname(window.location.pathname);
+      if (initialServiceId) {
+        return SERVICES.find((s) => s.id === initialServiceId) ?? null;
+      }
+    }
+    return null;
+  });
   const [activeNavSection, setActiveNavSection] = useState<string>("services");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [heroImageFailed, setHeroImageFailed] = useState(false);
@@ -62,6 +74,21 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = language === "ta" ? "ta" : "en";
   }, [language]);
+
+  // Keep <title>, canonical link, Open Graph image tags, and Service JSON-LD synced
+  useEffect(() => {
+    applyServiceSeoToDocument(selectedService?.id ?? null);
+  }, [selectedService]);
+
+  // Sync service modal with browser Back / Forward navigation
+  useEffect(() => {
+    const handlePopState = () => {
+      const serviceId = getServiceIdFromPathname(window.location.pathname);
+      setSelectedService(serviceId ? (SERVICES.find((s) => s.id === serviceId) ?? null) : null);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   // Scroll-spy for active section indicator in the floating navbar
   useEffect(() => {
@@ -103,10 +130,25 @@ export default function App() {
 
   const langKey = (en: string, ta: string) => (language === "ta" ? ta : en);
 
+  const handleSelectService = (service: Service | null) => {
+    setSelectedService(service);
+    if (typeof window === "undefined") return;
+
+    const targetPath = service ? `/services/${service.id}` : "/";
+    const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
+    if (currentPath !== targetPath) {
+      window.history.pushState(
+        service ? { serviceId: service.id } : null,
+        "",
+        targetPath
+      );
+    }
+  };
+
   const handleOpenServiceById = (serviceId: string) => {
     const match = SERVICES.find((s) => s.id === serviceId);
     if (match) {
-      setSelectedService(match);
+      handleSelectService(match);
     }
   };
 
@@ -406,7 +448,7 @@ export default function App() {
             services={SERVICES}
             language={language}
             selectedService={selectedService}
-            onSelectService={setSelectedService}
+            onSelectService={handleSelectService}
           />
 
           {/* SECTION 4 — FEATURED WORK & CRAFT GALLERY (WARM PARCHMENT SURFACE) */}
@@ -705,7 +747,7 @@ export default function App() {
           {selectedService && (
             <ServiceDetailModal
               service={selectedService}
-              onClose={() => setSelectedService(null)}
+              onClose={() => handleSelectService(null)}
               language={language}
             />
           )}

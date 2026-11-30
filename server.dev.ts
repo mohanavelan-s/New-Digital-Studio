@@ -1,4 +1,5 @@
 import express from "express";
+import fs from "fs";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 
@@ -33,6 +34,15 @@ async function startServer() {
         index: false
       })
     );
+    app.get("/services/:serviceId", (req, res) => {
+      const safeId = req.params.serviceId.replace(/[^a-z0-9-]/gi, "");
+      const serviceHtml = path.join(distPath, "services", safeId, "index.html");
+      if (safeId && fs.existsSync(serviceHtml)) {
+        res.sendFile(serviceHtml);
+        return;
+      }
+      res.sendFile(path.join(distPath, "index.html"));
+    });
     app.get("*", (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });

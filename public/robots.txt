@@ -1,4 +1,10 @@
 User-agent: *
 Allow: /
+Allow: /services/
+Allow: /og/
+
+# Keep internal non-public paths out of search indexes
+Disallow: /api/
 
 Sitemap: https://newdigitalphotostudio.com/sitemap.xml
+Host: https://newdigitalphotostudio.com

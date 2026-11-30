@@ -295,14 +295,19 @@ export default function ServicesSection({
                       hoveredServiceId === service.id || selectedService?.id === service.id;
                     return (
                       <li key={service.id}>
-                        <button
-                          type="button"
+                        <a
+                          href={`/services/${service.id}`}
                           onMouseEnter={() => setHoveredServiceId(service.id)}
                           onMouseLeave={() => setHoveredServiceId(null)}
                           onFocus={() => setHoveredServiceId(service.id)}
                           onBlur={() => setHoveredServiceId(null)}
-                          onClick={() => onSelectService(service)}
-                          className={`relative w-full text-left px-3.5 py-2.5 rounded-lg transition-all duration-200 cursor-pointer overflow-hidden ${
+                          onClick={(e) => {
+                            if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                              e.preventDefault();
+                              onSelectService(service);
+                            }
+                          }}
+                          className={`relative block w-full text-left px-3.5 py-2.5 rounded-lg transition-all duration-200 cursor-pointer overflow-hidden ${
                             isHighlighted
                               ? "text-[#FAF7F2] dark:text-[#0A0908] font-semibold translate-x-1"
                               : "text-[#5A5247] dark:text-[#A39B8F] hover:text-[#141210] dark:hover:text-[#F4EFE6]"
@@ -318,7 +323,7 @@ export default function ServicesSection({
                           <span className="relative z-10 block text-xs leading-snug truncate">
                             {language === "ta" ? service.nameTa || service.name : service.name}
                           </span>
-                        </button>
+                        </a>
                       </li>
                     );
                   })}
@@ -416,13 +421,25 @@ export default function ServicesSection({
                           {language === "ta" ? service.timeTa || service.time : service.time}
                         </span>
 
-                        <span className="inline-flex items-center gap-1 font-semibold text-[#9A7132] dark:text-[#C89D54] whitespace-nowrap shrink-0">
+                        <a
+                          href={`/services/${service.id}`}
+                          onClick={(e) => {
+                            if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              onSelectService(service);
+                            } else {
+                              e.stopPropagation();
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 font-semibold text-[#9A7132] dark:text-[#C89D54] whitespace-nowrap shrink-0"
+                        >
                           <span>{langKey("Details", "விவரம்")}</span>
                           <ArrowUpRight
                             aria-hidden="true"
                             className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
                           />
-                        </span>
+                        </a>
                       </div>
                     </motion.article>
                   );

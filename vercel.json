@@ -16,7 +16,7 @@
       ]
     },
     {
-      "source": "/(favicon\\.svg|og-studio\\.jpg)",
+      "source": "/(favicon\\.svg|og-studio\\.jpg|og/.*)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -52,7 +52,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/|favicon\\.svg|og-studio\\.jpg|robots\\.txt|sitemap\\.xml).*)",
+      "source": "/((?!assets/|og/|services/|favicon\\.svg|og-studio\\.jpg|robots\\.txt|sitemap\\.xml).*)",
       "destination": "/index.html"
     }
   ]
