@@ -53,8 +53,8 @@ export default function LandingPage({
       a: langKey("Yes. We assist you with booking official UIDAI center queues, database corrections form filing, and formatting update papers correctly to avoid rejection.", "ஆம். நாங்கள் ஆதார் திருத்தப் படிவங்கள் நிரப்பவும், அரசு ஆதார் மையங்களில் திருத்தம் செய்ய முன்பதிவு செய்யவும் உங்களுக்கு உதவுகிறோம்.")
     },
     {
-      q: langKey("How long does digital photo restoration take?", "டிஜிட்டல் புகைப்பட மறுசீரமைப்பு செய்ய எவ்வளவு நேரம் ஆகும்?"),
-      a: langKey("Standard restored digital files take 48 hours depending on damage complexity. A complimentary premium physical print is provided along with the high-res file.", "அதிகபட்சம் 48 மணிநேரத்திற்குள் சேதமடைந்த புகைப்படங்கள் மறுசீரமைப்பு செய்து தரப்படும். அத்துடன் ஒரு பிரீமியம் புகைப்பட பிரதியும் இலவசமாக வழங்கப்படும்.")
+      q: langKey("How long does renewal of old photos take?", "பழைய புகைப்படம் புதுப்பித்தல் செய்ய எவ்வளவு நேரம் ஆகும்?"),
+      a: langKey("Standard renewed digital files take 24 hours depending on damage complexity. A complimentary premium physical print is provided along with the high-res file.", "அதிகபட்சம் 24 மணிநேரத்திற்குள் சேதமடைந்த புகைப்படங்கள் புதுப்பித்து தரப்படும். அத்துடன் ஒரு பிரீமியம் புகைப்பட பிரதியும் இலவசமாக வழங்கப்படும்.")
     }
   ];
 
@@ -259,7 +259,7 @@ export default function LandingPage({
                   </button>
                 )}
                 <a
-                  href="https://maps.app.goo.gl/nebVHViPi1KCWHMAA"
+                  href="https://maps.app.goo.gl/YN8azvoyFbKcS9Qa7"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="bg-transparent border border-neutral-700 hover:border-neutral-500 text-[#E3E3E7] text-xs font-semibold px-6 py-3 rounded-full transition-all flex items-center gap-2 cursor-pointer"
@@ -527,7 +527,7 @@ export default function LandingPage({
                 <Star className="w-4 h-4 fill-yellow-400" />
               </div>
               <p className="italic leading-relaxed font-sans text-neutral-600 dark:text-neutral-300">
-                "I needed passport size photos matching strict official standards for my visa application. They finished the setup in New Digital Photos in 10 minutes and even sent a high-res digital copy automatically. Premium!"
+                "I needed passport size photos matching strict official standards for my visa application. They finished the setup in New Digital Photos in 5 minutes and even sent a high-res digital copy automatically. Premium!"
               </p>
               <div className="space-y-0.5">
                 <span className="block font-medium text-neutral-900 dark:text-white">Venkatesh Selvam</span>

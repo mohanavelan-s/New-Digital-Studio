@@ -1,51 +1,148 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
-  --font-sans: "Inter", sans-serif;
-  --font-display: "Space Grotesk", sans-serif;
-  --font-mono: "JetBrains Mono", monospace;
-  
-  --color-apple-gray: #f5f5f7;
-  --color-apple-text: #1d1d1f;
-  --color-apple-blue: #0071E3;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Tamil", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Cormorant Garamond", "Noto Sans Tamil", Georgia, serif;
+  --font-serif: "Cormorant Garamond", "Noto Sans Tamil", Georgia, serif;
+  --font-mono: "Plus Jakarta Sans", "Noto Sans Tamil", -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --color-luxury-obsidian: #0C0B09;
+  --color-luxury-charcoal: #26221E;
+  --color-luxury-ivory: #F7F3EB;
+  --color-luxury-cream: #FCFAF6;
+  --color-luxury-travertine: #EFE5D5;
+  --color-luxury-sand: #E6D8C3;
+  --color-luxury-gold: #C89D54;
+  --color-luxury-bronze: #9A7132;
+  --color-luxury-brown: #59432C;
+  --color-luxury-border: #DCD0BE;
 }
 
-@variant dark (&:where(.dark, .dark *));
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 6.5rem;
+  overflow-x: clip;
+}
 
 body {
   font-family: var(--font-sans);
-  color: var(--color-apple-text);
-  background-color: var(--color-apple-gray);
-  overflow-x: hidden;
+  font-variant-numeric: normal;
+  color: #26221E;
+  background-color: #F7F3EB;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Custom minimal premium scrollbar */
+html[lang="ta"] body {
+  line-height: 1.72;
+}
+
+.dark body {
+  color: #F4EFE6;
+  background-color: #0C0B09;
+  letter-spacing: 0.005em;
+}
+
+/* Barely perceptible physical photographic paper texture */
+.paper-surface {
+  background-image: radial-gradient(rgba(89, 67, 44, 0.035) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+.dark .paper-surface {
+  background-image: radial-gradient(rgba(200, 157, 84, 0.03) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+/* Accessible focus outlines across interactive elements */
+:focus-visible {
+  outline: 2px solid #C89D54;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Left-side scrollbar helper for the services sidebar */
+.left-scrollbar {
+  direction: rtl;
+}
+
+.left-scrollbar > * {
+  direction: ltr;
+}
+
+/* Subtle horizontal scrollbar hide utility for mobile quick strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Custom editorial minimal scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: rgba(154, 113, 50, 0.06);
+  border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d1d1d6;
+  background: rgba(154, 113, 50, 0.45);
   border-radius: 999px;
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: #3a3a3c;
+  background: rgba(200, 157, 84, 0.4);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #8e8e93;
+  background: #9A7132;
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #636366;
+  background: #C89D54;
 }
 
+/* Auto-scrolling Google Maps Reviews marquee with instant pause on hover */
+@keyframes reviews-marquee-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
 
+.reviews-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: reviews-marquee-scroll 44s linear infinite;
+  will-change: transform;
+}
+
+.reviews-marquee-track:hover,
+.reviews-marquee-track:focus-within,
+.reviews-marquee-paused {
+  animation-play-state: paused !important;
+}

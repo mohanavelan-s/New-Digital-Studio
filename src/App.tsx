@@ -1,711 +1,704 @@
 import { useState, useEffect } from "react";
-import { 
-  Sparkles, CalendarRange, FolderClock, Users, Globe, 
-  HelpCircle, ChevronRight, Award, Lock, BookMarked,
-  Sun, Moon, UserCog, LogOut, ChevronDown, Settings
+import {
+  MapPin,
+  Clock,
+  Phone,
+  Mail,
+  MessageCircle,
+  ExternalLink,
+  Sun,
+  Moon,
+  ArrowRight,
+  Camera,
+  Navigation
 } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
-import { Service, Booking, UserProfile } from "./types";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { Service } from "./types";
 import { SERVICES } from "./data";
-import LandingPage from "./components/LandingPage";
-import MarketplacePage from "./components/MarketplacePage";
+import {
+  STUDIO_INFO,
+  Language,
+  buildWhatsAppUrl
+} from "./config/studioContent";
+import StudioNavbar from "./components/StudioNavbar";
+import StudioHeritageSection from "./components/StudioHeritageSection";
+import ServicesSection from "./components/ServicesSection";
+import GallerySection from "./components/GallerySection";
+import ReviewsSection from "./components/ReviewsSection";
+import WalkInFaqSection from "./components/WalkInFaqSection";
 import ServiceDetailModal from "./components/ServiceDetailModal";
-import AppointmentBooking from "./components/AppointmentBooking";
-import CustomerDashboard from "./components/CustomerDashboard";
-import AdminDashboard from "./components/AdminDashboard";
-import AIChatbot from "./components/AIChatbot";
-import AuthPage from "./components/AuthPage";
-import SettingsModal from "./components/SettingsModal";
+
+const EASE_EDITORIAL = [0.22, 1, 0.36, 1] as const;
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<"home" | "catalog" | "profile" | "admin">("home");
-  const [language, setLanguage] = useState<"en" | "ta">("en");
-  
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
-    if (typeof window !== "undefined") {
-      const savedUser = localStorage.getItem("currentUser");
-      if (savedUser) {
-        try {
-          const parsed = JSON.parse(savedUser);
-          if (parsed && parsed.role) {
-            parsed.role = parsed.role.toLowerCase();
-          }
-          return parsed;
-        } catch (e) {
-          return null;
-        }
-      }
-    }
-    return null;
-  });
-
-  const [showAuthModal, setShowAuthModal] = useState(false);
-  const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const [showSettingsModal, setShowSettingsModal] = useState(false);
-
-  useEffect(() => {
-    if (currentUser) {
-      localStorage.setItem("currentUser", JSON.stringify(currentUser));
-    } else {
-      localStorage.removeItem("currentUser");
-    }
-  }, [currentUser]);
-
-  
+  const [language, setLanguage] = useState<Language>("en");
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("theme");
-      if (saved) return saved === "dark";
-      return window.matchMedia("(prefers-color-scheme: dark)").matches;
+      const saved = localStorage.getItem("luxury_theme");
+      if (saved === "dark") return true;
+      if (saved === "light") return false;
     }
+    // Default to the warm editorial ivory aesthetic
     return false;
   });
 
+  const [selectedService, setSelectedService] = useState<Service | null>(null);
+  const [activeNavSection, setActiveNavSection] = useState<string>("services");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [heroImageFailed, setHeroImageFailed] = useState(false);
+
+  // Sync theme class & storage
   useEffect(() => {
     if (darkMode) {
       document.documentElement.classList.add("dark");
-      localStorage.setItem("theme", "dark");
+      localStorage.setItem("luxury_theme", "dark");
     } else {
       document.documentElement.classList.remove("dark");
-      localStorage.setItem("theme", "light");
+      localStorage.setItem("luxury_theme", "light");
     }
   }, [darkMode]);
-  
-  // Real-time loaded database collections from server
-  const [allServices, setServices] = useState<Service[]>(SERVICES);
-  const [allBookings, setBookings] = useState<Booking[]>([]);
-  
-  // Selected views
-  const [selectedService, setSelectedService] = useState<Service | null>(null);
-  const [bookingService, setBookingService] = useState<Service | null>(null);
-  const [pendingBookingService, setPendingBookingService] = useState<Service | null>(null);
 
-  const handleNavigateToBooking = (service: Service) => {
-    if (!currentUser) {
-      setPendingBookingService(service);
-      setShowAuthModal(true);
-    } else {
-      setBookingService(service);
-    }
-  };
-  
-  // Custom smart search state
-  const [aiSearchQuery, setAiSearchQuery] = useState("");
-  const [aiSearchLoading, setAiSearchLoading] = useState(false);
-  const [aiSearchResults, setAiSearchResults] = useState<any[]>([]);
-
-  // Banner notice triggers
-  const [bannerNotice, setBannerNotice] = useState<string | null>(
-    "New Digital Photos: Beautiful teak wood & acrylic custom frames with urgent same-day delivery are now live."
-  );
-
-  // Synchronize with Express backend server on mount 
+  // Sync document language attribute for Tamil typography, screen readers & SEO
   useEffect(() => {
-    fetchInitialData();
-  }, []);
+    document.documentElement.lang = language === "ta" ? "ta" : "en";
+  }, [language]);
 
-  const fetchInitialData = async () => {
-    try {
-      const token = localStorage.getItem("ndp_auth_token");
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
+  // Scroll-spy for active section indicator in the floating navbar
+  useEffect(() => {
+    const sectionIds = ["services", "gallery", "reviews", "location", "hours"];
+
+    const updateActiveSection = () => {
+      const scrollY = window.scrollY;
+      const viewportHeight = window.innerHeight;
+      const docHeight = document.documentElement.scrollHeight;
+
+      if (scrollY + viewportHeight >= docHeight - 60) {
+        setActiveNavSection("hours");
+        return;
       }
 
-      const sRes = await fetch("/api/services");
-      if (sRes.ok) {
-        const sData = await sRes.json();
-        setServices(sData);
-      }
-      
-      const bRes = await fetch("/api/bookings", { headers });
-      if (bRes.ok) {
-        const bData = await bRes.json();
-        setBookings(bData);
-      }
-    } catch (e) {
-      console.warn("Backend server connection warming up: running client offline data mode.", e);
-    }
-  };
+      const triggerLine = scrollY + viewportHeight * 0.32;
+      let current = "services";
 
-  // Trigger Gemini integrated smart recommendation search
-  const handleAISmartSearch = async () => {
-    if (!aiSearchQuery.trim()) return;
-    setAiSearchLoading(true);
-    try {
-      const res = await fetch("/api/gemini/search", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: aiSearchQuery })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setAiSearchResults(data);
-      }
-    } catch (e) {
-      console.error("AI Search Error:", e);
-    } finally {
-      setAiSearchLoading(false);
-    }
-  };
-
-  // Handle Manual/Auto Document uploading inside customer portal
-  const handleUploadDocument = async (bookingId: string, doc: { name: string; size: string; type: string; url?: string }) => {
-    try {
-      const token = localStorage.getItem("ndp_auth_token");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
-
-      const res = await fetch(`/api/bookings/${bookingId}/documents`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(doc)
-      });
-      if (res.ok) {
-        fetchInitialData();
-        setBannerNotice(`Successfully uploaded file "${doc.name}" to Booking ${bookingId}!`);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const handleDeleteDocument = async (bookingId: string) => {
-    try {
-      const token = localStorage.getItem("ndp_auth_token");
-      const headers: Record<string, string> = {};
-      if (token) headers["Authorization"] = `Bearer ${token}`;
-
-      const res = await fetch(`/api/bookings/${bookingId}/documents`, {
-        method: "DELETE",
-        headers
-      });
-      if (res.ok) {
-        fetchInitialData();
-        setBannerNotice(`Uploaded document removed for Booking ${bookingId}.`);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  // Handle appointment cancellation request
-  const handleCancelBooking = async (bookingId: string) => {
-    try {
-      const res = await fetch(`/api/bookings/${bookingId}`, {
-        method: "DELETE"
-      });
-      if (res.ok) {
-        fetchInitialData();
-        setBannerNotice(`Booking ${bookingId} deleted successfully.`);
-      }
-    } catch (e) {
-      console.error(e);
-      // fallback-cancel offline
-      setBookings(prev => prev.filter(b => b.id !== bookingId));
-    }
-  };
-
-  // Handle customer appointment cancellation request
-  const handleCustomerCancelBooking = async (bookingId: string) => {
-    try {
-      const res = await fetch(`/api/bookings/${bookingId}?by=customer`, {
-        method: "DELETE"
-      });
-      if (res.ok) {
-        fetchInitialData();
-        setBannerNotice(`Booking ${bookingId} cancelled successfully.`);
-      }
-    } catch (e) {
-      console.error(e);
-      // fallback-cancel offline
-      setBookings(prev => prev.map(b => b.id === bookingId ? { ...b, status: "Cancelled", cancelledByCustomer: true } : b));
-    }
-  };
-
-  // Triggered when scheduler submits a form
-  const handleBookingSuccess = (bookingId: string) => {
-    setBookingService(null);
-    fetchInitialData();
-    setActiveTab("profile");
-    setBannerNotice(`Filing Request Lock Success! Booking Reference ID: ${bookingId}. Please update required papers below.`);
-  };
-
-  // Admin changing user filing status with optional parameters
-  const handleChangeStatus = async (
-    bookingId: string, 
-    statusOrPayload: any, 
-    additionalFields?: { adminMessage?: string; requiredAdditionalInfo?: string }
-  ) => {
-    try {
-      let bodyData: any = {};
-      if (typeof statusOrPayload === "string") {
-        bodyData = { status: statusOrPayload, ...additionalFields };
-      } else {
-        bodyData = { ...statusOrPayload };
-      }
-
-      const res = await fetch(`/api/bookings/${bookingId}/status`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(bodyData)
-      });
-      if (res.ok) {
-        fetchInitialData();
-      }
-    } catch (e) {
-      console.error(e);
-      // Fallback offline updating
-      setBookings(prev => prev.map(b => {
-        if (b.id === bookingId) {
-          const newStatus = typeof statusOrPayload === "string" ? statusOrPayload : statusOrPayload.status;
-          const isCancelled = newStatus === "Cancelled";
-          if (typeof statusOrPayload === "string") {
-            return { 
-              ...b, 
-              status: statusOrPayload, 
-              cancelledByCustomer: isCancelled ? b.cancelledByCustomer : false,
-              ...additionalFields 
-            };
-          } else {
-            return { 
-              ...b, 
-              cancelledByCustomer: isCancelled ? b.cancelledByCustomer : false,
-              ...statusOrPayload 
-            };
+      for (const id of sectionIds) {
+        const el = document.getElementById(id);
+        if (el) {
+          const top = el.getBoundingClientRect().top + window.scrollY;
+          if (triggerLine >= top) {
+            current = id;
           }
         }
-        return b;
-      }));
-    }
-  };
-
-  // Admin adding manual entry
-  const handleAdminAddBooking = async (bookingPayload: any) => {
-    try {
-      const res = await fetch("/api/bookings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(bookingPayload)
-      });
-      if (res.ok) {
-        fetchInitialData();
-        setBannerNotice("Manual booking successfully indexed by server store!");
       }
-    } catch (e) {
-      console.error(e);
+      setActiveNavSection(current);
+    };
+
+    updateActiveSection();
+    window.addEventListener("scroll", updateActiveSection, { passive: true });
+    window.addEventListener("resize", updateActiveSection);
+    return () => {
+      window.removeEventListener("scroll", updateActiveSection);
+      window.removeEventListener("resize", updateActiveSection);
+    };
+  }, []);
+
+  const langKey = (en: string, ta: string) => (language === "ta" ? ta : en);
+
+  const handleOpenServiceById = (serviceId: string) => {
+    const match = SERVICES.find((s) => s.id === serviceId);
+    if (match) {
+      setSelectedService(match);
     }
   };
 
   return (
-    <div className={`min-h-screen font-sans flex flex-col justify-between selection:bg-[#0071E3]/20 transition-colors duration-300 ${
-      darkMode 
-        ? "dark bg-[#0f0f10] text-[#E3E3E7]" 
-        : "bg-[#F5F5F7] text-[#1D1D1F]"
-    }`}>
-      
-      {/* Sticky Premium Apple Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-white/85 dark:bg-neutral-900/85 backdrop-blur-md border-b border-gray-200 dark:border-neutral-800 px-4 sm:px-10 md:px-16 lg:px-24 py-3.5 transition-colors">
-        <div className="w-full flex items-center justify-between gap-4">
-          
-          {/* Logo element with serving indicator */}
-          <button 
-            onClick={() => { setActiveTab("home"); setBookingService(null); }}
-            className="flex items-center gap-2 group text-left cursor-pointer focus:outline-none"
-          >
-            <div className="w-8 h-8 rounded-full bg-black dark:bg-white flex items-center justify-center font-display font-semibold text-white dark:text-black tracking-widest leading-none">
-              N
-            </div>
-            <div>
-              <span className="block font-display font-medium text-xs tracking-tight text-neutral-900 dark:text-white">
-                {language === "ta" ? "நியூ டிஜிட்டல் போடோஸ்" : "NEW DIGITAL PHOTOS"}
-              </span>
-              <span className="block text-[8px] text-neutral-400 dark:text-[#8E8E93] font-mono uppercase tracking-wider">
-                Studio & Services since 2011
-              </span>
-            </div>
-          </button>
+    <MotionConfig reducedMotion="user">
+      <div
+        id="top"
+        className="min-h-screen flex flex-col bg-[#F7F3EB] dark:bg-[#0C0B09] text-[#26221E] dark:text-[#F4EFE6] font-sans selection:bg-[#C89D54]/25 transition-colors duration-200"
+      >
+        {/* Accessible Skip Link */}
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[#26221E] focus:text-[#FCFAF6] focus:text-xs focus:font-semibold"
+        >
+          {langKey("Skip to main content", "முதன்மை உள்ளடக்கத்திற்குச் செல்")}
+        </a>
 
-          {/* Navigation link bar */}
-          <nav className="hidden md:flex items-center gap-8 text-[11px] font-medium tracking-wide uppercase font-mono text-neutral-500 dark:text-neutral-400">
-            <button 
-              onClick={() => { setActiveTab("home"); setBookingService(null); }}
-              className={`hover:text-black dark:hover:text-white transition-colors focus:outline-none cursor-pointer ${activeTab === "home" ? "text-black dark:text-white font-semibold" : ""}`}
-            >
-              {language === "ta" ? "முகப்பு" : "Home Overview"}
-            </button>
-            <button 
-              onClick={() => { setActiveTab("catalog"); setBookingService(null); }}
-              className={`hover:text-black dark:hover:text-white transition-colors focus:outline-none cursor-pointer ${activeTab === "catalog" ? "text-black dark:text-white font-semibold" : ""}`}
-            >
-              {language === "ta" ? "சேவைகள் சந்தை" : "Services Market"}
-            </button>
-            <button 
-              onClick={() => { setActiveTab("profile"); setBookingService(null); }}
-              className={`hover:text-black dark:hover:text-white transition-colors focus:outline-none cursor-pointer ${activeTab === "profile" ? "text-black dark:text-white font-semibold" : ""}`}
-            >
-              {language === "ta" ? "வாடிக்கையாளர் போர்டல்" : "Client Workspace"}
-            </button>
-            <button 
-              onClick={() => { setActiveTab("admin"); setBookingService(null); }}
-              className={`hover:text-black dark:hover:text-white transition-colors focus:outline-none cursor-pointer ${activeTab === "admin" ? "text-black dark:text-white font-semibold" : ""}`}
-            >
-              <span className="flex items-center gap-1">
-                <Lock className="w-3 h-3 shrink-0" />
-                {language === "ta" ? "அட்மின்" : "Admin Panel"}
-              </span>
-            </button>
-          </nav>
-
-          {/* Switch language, dark mode and CTAs */}
-          <div className="flex items-center gap-3">
-            {/* Dark Mode Toggle Button */}
-            <button
-              onClick={() => setDarkMode(!darkMode)}
-              className="flex items-center justify-center w-8 h-8 rounded-full border border-gray-200 dark:border-neutral-800 hover:border-[#0071E3] dark:hover:border-[#0071E3] bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 transition-colors cursor-pointer"
-              title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
-            >
-              {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-neutral-600" />}
-            </button>
-
-            <button
-              onClick={() => setLanguage(language === "en" ? "ta" : "en")}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-full border border-gray-200 dark:border-neutral-800 hover:border-[#0071E3] dark:hover:border-[#0071E3] text-[10px] uppercase font-mono tracking-wider font-semibold transition-colors bg-white dark:bg-neutral-800 cursor-pointer text-neutral-800 dark:text-neutral-200"
-              title="Switch Language / மொழியை மாற்றவும்"
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span>{language === "en" ? "தமிழ்" : "English"}</span>
-            </button>
-            
-            {currentUser ? (
-              <div className="relative">
-                {/* Profile Icon triggers menu list */}
-                <button 
-                  onClick={() => setShowProfileMenu(prev => !prev)}
-                  className="flex items-center gap-1 focus:outline-none rounded-full p-0.5 transition-all text-left cursor-pointer"
-                  title={`${currentUser.name} (${currentUser.email})`}
-                >
-                  <div className="w-8 h-8 rounded-full bg-[#0071E3] dark:bg-[#2997FF] text-white flex items-center justify-center font-semibold text-[10px] uppercase shadow-sm border border-white/10 shrink-0">
-                    {currentUser.name.split(" ").map(n => n[0]).join("").slice(0, 2)}
-                  </div>
-                  <ChevronDown className={`w-3 h-3 text-neutral-500 dark:text-neutral-400 transition-transform ${showProfileMenu ? 'rotate-180' : ''}`} />
-                </button>
-
-                {/* Dropdown Menu */}
-                {showProfileMenu && (
-                  <>
-                    {/* Overlay to close menu */}
-                    <div 
-                      className="fixed inset-0 z-30" 
-                      onClick={() => setShowProfileMenu(false)}
-                    />
-                    <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-[#1c1c1e] border border-gray-200 dark:border-neutral-800 rounded-2xl shadow-xl p-3.5 z-40 space-y-3 transition-colors">
-                      <div className="pb-2 border-b border-neutral-100 dark:border-neutral-800">
-                        <p className="text-xs font-semibold text-neutral-900 dark:text-white truncate">
-                          {currentUser.name}
-                        </p>
-                        <p className="text-[10px] text-neutral-500 dark:text-neutral-400 truncate font-mono mt-0.5">
-                          {currentUser.email}
-                        </p>
-                        <p className="text-[9px] text-neutral-400 dark:text-neutral-500 mt-1 uppercase font-semibold tracking-wider">
-                          {currentUser.role?.toLowerCase() === "admin" ? "Staff Administrator" : "Verified Customer"}
-                        </p>
-                      </div>
-
-                      <div className="space-y-1">
-                        <button
-                          onClick={() => {
-                            setShowProfileMenu(false);
-                            setShowSettingsModal(true);
-                          }}
-                          className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 rounded-xl transition-all text-left cursor-pointer"
-                        >
-                          <Settings className="w-4 h-4 text-neutral-500 dark:text-neutral-450" />
-                          <span>{language === "ta" ? "சுயவிவர அமைப்புகள்" : "Settings / Edit Profile"}</span>
-                        </button>
-                        
-                        {currentUser.role?.toLowerCase() === "admin" && (
-                          <button
-                            onClick={() => {
-                              setShowProfileMenu(false);
-                              setActiveTab("admin");
-                            }}
-                            className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-[#0071E3] dark:text-[#2997FF] hover:bg-blue-50/50 dark:hover:bg-blue-950/20 rounded-xl transition-all text-left cursor-pointer"
-                          >
-                            <UserCog className="w-4 h-4" />
-                            <span>{language === "ta" ? "நிர்வாக மேலாண்மை" : "Staff Console"}</span>
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="pt-2 border-t border-neutral-100 dark:border-neutral-800">
-                        <button
-                          onClick={() => {
-                            setShowProfileMenu(false);
-                            setCurrentUser(null);
-                            setBannerNotice(language === "ta" ? "தாங்கள் வெற்றிகரமாக வெளியேறிவிட்டீர்கள்." : "You have logged out successfully.");
-                          }}
-                          className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-red-500 hover:bg-red-50/40 dark:hover:bg-red-950/10 rounded-xl transition-all text-left cursor-pointer"
-                        >
-                          <LogOut className="w-4 h-4 shrink-0" />
-                          <span>{language === "ta" ? "வெளியேறு" : "Sign Out"}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            ) : (
-              <button
-                onClick={() => setShowAuthModal(true)}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#0071E3] hover:bg-[#0077ED] text-white text-[10px] uppercase font-mono tracking-wider font-semibold transition-colors cursor-pointer shadow-sm"
-              >
-                {language === "ta" ? "அக்கவுண்ட்" : "Sign In / Join"}
-              </button>
-            )}
-            
-            {/* Quick Catalog link button */}
-            <button
-              onClick={() => setActiveTab("catalog")}
-              className="hidden lg:inline-flex bg-[#0071E3] hover:bg-[#0077ED] dark:bg-[#0071E3] dark:hover:bg-[#1483EC] text-white rounded-full py-1.5 px-4 text-[10px] font-semibold tracking-wider uppercase font-mono cursor-pointer transition-all border border-transparent shadow-sm hover:shadow-md"
-            >
-              Book Service
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Global Banner Announcement if active */}
-      <AnimatePresence>
-        {bannerNotice && (
-          <motion.div 
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="bg-[#0071E3] text-white px-4 py-2.5 text-center text-xs font-semibold tracking-wide flex items-center justify-center gap-3 relative shadow-md"
-            id="banner-guarantee"
-          >
-            <span className="flex-1 max-w-5xl">
-              {bannerNotice}
-            </span>
-            <button 
-              onClick={() => setBannerNotice(null)}
-              className="w-5 h-5 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white shrink-0 text-xs cursor-pointer focus:outline-none transition-colors"
-            >
-              ✕
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Main View Port Container without maximum width limitation to prevent weird side white spaces */}
-      <main className="flex-1 py-10 px-4 sm:px-10 md:px-16 lg:px-24 w-full">
-        <AnimatePresence mode="wait">
-          
-          {/* Appointment Scheduler override view */}
-          {bookingService ? (
-            <motion.div
-              key="scheduler"
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.98 }}
-              transition={{ duration: 0.2 }}
-            >
-              <AppointmentBooking
-                service={bookingService}
-                onBack={() => setBookingService(null)}
-                onSuccess={handleBookingSuccess}
-                language={language}
-                currentUser={currentUser}
-              />
-            </motion.div>
-          ) : (
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 10 }}
-              transition={{ duration: 0.15 }}
-            >
-              {activeTab === "home" && (
-                <LandingPage
-                  services={allServices}
-                  onSelectService={setSelectedService}
-                  onNavigateToBooking={handleNavigateToBooking}
-                  onNavigateToSection={setActiveTab}
-                  language={language}
-                  aiSearchQuery={aiSearchQuery}
-                  setAiSearchQuery={setAiSearchQuery}
-                  aiSearchLoading={aiSearchLoading}
-                  aiSmartSearch={handleAISmartSearch}
-                  aiSearchResults={aiSearchResults}
-                  onOpenAuthModal={() => setShowAuthModal(true)}
-                  currentUser={currentUser}
-                />
-              )}
-
-              {activeTab === "catalog" && (
-                <MarketplacePage
-                  services={allServices}
-                  onSelectService={setSelectedService}
-                  onNavigateToBooking={handleNavigateToBooking}
-                  language={language}
-                />
-              )}
-
-              {activeTab === "profile" && (
-                currentUser ? (
-                  <CustomerDashboard
-                    bookings={allBookings.filter(b => b.email.toLowerCase() === currentUser.email.toLowerCase())}
-                    onUploadDoc={handleUploadDocument}
-                    onDeleteDoc={handleDeleteDocument}
-                    onCancelBooking={handleCustomerCancelBooking}
-                    onRefresh={fetchInitialData}
-                    language={language}
-                    currentUser={currentUser}
-                  />
-                ) : (
-                  <div className="max-w-md mx-auto py-8">
-                    <div className="text-center mb-6">
-                      <h3 className="font-display font-medium text-lg text-neutral-900 dark:text-white leading-tight">
-                        {language === "ta" ? "உங்கள் வாடிக்கையாளர் தளம்" : "Your Client Workspace"}
-                      </h3>
-                      <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1 max-w-xs mx-auto">
-                        {language === "ta" ? "விண்ணப்ப நிலையை காண மற்றும் ஆவணங்களை பதிவேற்ற உங்கள் கணக்கில் உள்நுழையவும்." : "Please sign in or create an account to view scheduled filings, track status and upload required papers."}
-                      </p>
-                    </div>
-                    <AuthPage 
-                      onSuccess={(user) => {
-                        setCurrentUser(user);
-                        if (pendingBookingService) {
-                          setBookingService(pendingBookingService);
-                          setPendingBookingService(null);
-                        } else {
-                          setActiveTab("profile");
-                        }
-                        setBannerNotice(language === "ta" ? `வெற்றிகரமாக உள்நுழைந்துள்ளீர்கள்! மீண்டும் வருக, ${user.name}!` : `Logged in successfully! Welcome back, ${user.name}!`);
-                      }}
-                      language={language}
-                    />
-                  </div>
-                )
-              )}
-
-              {activeTab === "admin" && (
-                currentUser?.role?.toLowerCase() === "admin" ? (
-                  <AdminDashboard
-                    bookings={allBookings}
-                    services={allServices}
-                    onChangeStatus={handleChangeStatus}
-                    onDeleteBooking={handleCancelBooking}
-                    onAddBooking={handleAdminAddBooking}
-                    language={language}
-                  />
-                ) : (
-                  <div className="max-w-md mx-auto py-8">
-                    <div className="text-center mb-6">
-                      <div className="w-12 h-12 rounded-full bg-[#0071E3]/10 dark:bg-[#2997FF]/10 text-[#0071E3] dark:text-[#2997FF] flex items-center justify-center mx-auto mb-3">
-                        <Lock className="w-5 h-5" />
-                      </div>
-                      <h3 className="font-display font-medium text-lg text-neutral-900 dark:text-white leading-tight">
-                        {language === "ta" ? "அட்மின் அங்கீகாரம் தேவை" : "Admin Authentication Required"}
-                      </h3>
-                      <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1 max-w-xs mx-auto">
-                        {language === "ta" ? "அட்மினிஸ்ட்ரேட்டர் கணக்கை பயன்படுத்தி உள்நுழையவும்." : "This workspace area displays private client records. Please sign in with an Administrator profile."}
-                      </p>
-                    </div>
-                    
-                    <AuthPage 
-                      onSuccess={(user) => {
-                        setCurrentUser(user);
-                        setActiveTab("admin");
-                        setBannerNotice(language === "ta" ? "அட்மின் கட்டுப்பாட்டு தளம் வெற்றிகரமாக திறக்கப்பட்டது!" : "Administrator mode successfully unlocked!");
-                      }}
-                      language={language}
-                    />
-                  </div>
-                )
-              )}
-            </motion.div>
-          )}
-
-        </AnimatePresence>
-      </main>
-
-      {/* Footer notes with wider layout and dark-mode compatibility */}
-      <footer className="border-t border-neutral-105 dark:border-neutral-800 py-8 px-4 sm:px-10 md:px-16 lg:px-24 text-center text-xs text-neutral-400 dark:text-neutral-500 bg-neutral-50/50 dark:bg-neutral-950/45 transition-colors">
-        <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <p>© 2011 - 2026 New Digital Photos & Studio. Tiruchirappalli, Tamil Nadu. All Rights Reserved.</p>
-          <div className="flex gap-4 justify-center text-[10px] font-mono uppercase tracking-wider">
-            <span className="text-neutral-500 dark:text-neutral-400 font-semibold">{language === "ta" ? "நியூ டிஜிட்டல் ஸ்டுடியோ" : "Premium Studio Portal"}</span>
-            <span>|</span>
-            <button onClick={() => setActiveTab("admin")} className="hover:underline flex items-center gap-0.5 focus:outline-none text-[#0071E3] dark:text-[#2997FF] cursor-pointer">
-              <Lock className="w-3 h-3" /> System Logs Access
-            </button>
-          </div>
-        </div>
-      </footer>
-
-      {/* Floating AI Assistant Integration */}
-      <AIChatbot />
-
-      {/* Service Detail Popup modal */}
-      <AnimatePresence>
-        {selectedService && (
-          <ServiceDetailModal
-            service={selectedService}
-            onClose={() => setSelectedService(null)}
-            onBook={() => handleNavigateToBooking(selectedService)}
-            language={language}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* Auth Popup modal */}
-      <AnimatePresence>
-        {showAuthModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-sm"
-            >
-              <AuthPage
-                onSuccess={(user) => {
-                  setCurrentUser(user);
-                  setShowAuthModal(false);
-                  if (pendingBookingService) {
-                    setBookingService(pendingBookingService);
-                    setPendingBookingService(null);
-                  } else {
-                    setActiveTab("profile");
-                  }
-                  setBannerNotice(language === "ta" ? `வெற்றிகரமாக உள்நுழைந்துள்ளீர்கள்! மீண்டும் வருக, ${user.name}!` : `Logged in successfully! Welcome back, ${user.name}!`);
-                }}
-                onClose={() => {
-                  setShowAuthModal(false);
-                  setPendingBookingService(null);
-                }}
-                language={language}
-              />
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Settings Modal */}
-      {showSettingsModal && currentUser && (
-        <SettingsModal
-          currentUser={currentUser}
+        {/* FLOATING 3-ZONE NAVIGATION BAR + MOBILE DRAWER */}
+        <StudioNavbar
           language={language}
-          onUpdate={(updatedUser) => {
-            setCurrentUser(updatedUser);
-          }}
-          onClose={() => setShowSettingsModal(false)}
+          activeSection={activeNavSection}
+          onSelectSection={setActiveNavSection}
+          mobileMenuOpen={mobileMenuOpen}
+          setMobileMenuOpen={setMobileMenuOpen}
         />
-      )}
 
-    </div>
+        {/* MAIN CONTENT */}
+        <main id="main-content" className="flex-1 w-full">
+          {/* SECTION 1 — FIRST IMPRESSION: WARM IVORY HERO WITH REAL STOREFRONT */}
+          <section
+            aria-labelledby="hero-heading"
+            className="paper-surface w-full px-5 sm:px-8 lg:px-12 xl:px-16 pt-6 sm:pt-8 pb-14 lg:pb-18 border-b border-[#DCD0BE] dark:border-[#1E1A15]"
+          >
+            <div className="w-full space-y-8 lg:space-y-10">
+              {/* Quiet Local Utility Strip: Trichy Context, Direct Phones, Bilingual Switch & Theme */}
+              <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#DCD0BE]/90 dark:border-[#1E1A15] text-xs text-[#59432C] dark:text-[#A39B8F]">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span className="text-[#9A7132] dark:text-[#C89D54] font-semibold">
+                    {langKey(
+                      "Oil Mill Bus Stop · Malayappa Nagar, Trichy",
+                      "ஆயில் மில் பஸ் ஸ்டாப் · மலையப்ப நகர், திருச்சி"
+                    )}
+                  </span>
+                  <span aria-hidden="true" className="opacity-45">
+                    ·
+                  </span>
+                  <span className="tabular-nums">
+                    {langKey(
+                      `Est. ${STUDIO_INFO.establishedYear}`,
+                      `${STUDIO_INFO.establishedYear} முதல்`
+                    )}
+                  </span>
+                  <span aria-hidden="true" className="hidden md:inline opacity-45">
+                    ·
+                  </span>
+                  <div className="hidden md:flex items-center gap-2 tabular-nums">
+                    <a
+                      href={STUDIO_INFO.phones[0].href}
+                      className="font-medium hover:text-[#9A7132] dark:hover:text-[#C89D54] transition-colors"
+                    >
+                      {STUDIO_INFO.phones[0].display}
+                    </a>
+                    <span aria-hidden="true" className="opacity-45">
+                      /
+                    </span>
+                    <a
+                      href={STUDIO_INFO.phones[1].href}
+                      className="font-medium hover:text-[#9A7132] dark:hover:text-[#C89D54] transition-colors"
+                    >
+                      {STUDIO_INFO.phones[1].display}
+                    </a>
+                  </div>
+                </div>
+
+                {/* Language & Theme Controls */}
+                <div className="flex items-center gap-2">
+                  <div
+                    role="group"
+                    aria-label="Language switch"
+                    className="flex items-center gap-0.5 p-0.5 bg-[#EFE5D5] dark:bg-[#141210] border border-[#DCD0BE] dark:border-[#241F19] rounded-lg"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setLanguage("en")}
+                      aria-pressed={language === "en"}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        language === "en"
+                          ? "bg-[#26221E] dark:bg-[#C89D54] text-[#FCFAF6] dark:text-[#0C0B09] font-semibold"
+                          : "text-[#59432C] dark:text-[#A39B8F] hover:text-[#26221E] dark:hover:text-[#F4EFE6]"
+                      }`}
+                    >
+                      English
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLanguage("ta")}
+                      aria-pressed={language === "ta"}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        language === "ta"
+                          ? "bg-[#26221E] dark:bg-[#C89D54] text-[#FCFAF6] dark:text-[#0C0B09] font-semibold"
+                          : "text-[#59432C] dark:text-[#A39B8F] hover:text-[#26221E] dark:hover:text-[#F4EFE6]"
+                      }`}
+                    >
+                      தமிழ்
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setDarkMode(!darkMode)}
+                    aria-label={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                    title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                    className="w-8 h-8 rounded-lg border border-[#DCD0BE] dark:border-[#241F19] bg-[#EFE5D5] dark:bg-[#141210] text-[#26221E] dark:text-[#F4EFE6] hover:border-[#9A7132] dark:hover:border-[#C89D54] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                  >
+                    {darkMode ? (
+                      <Sun className="w-3.5 h-3.5 text-[#C89D54]" />
+                    ) : (
+                      <Moon className="w-3.5 h-3.5 text-[#9A7132]" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Balanced Editorial Split: Warm Neighbourhood Typography + Authentic Storefront Photograph */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+                {/* Left Column: Clear Value Proposition & Direct Actions */}
+                <div className="lg:col-span-6 flex flex-col justify-between space-y-7 py-1">
+                  <div className="space-y-4">
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.38, ease: EASE_EDITORIAL }}
+                      className="text-xs font-semibold text-[#9A7132] dark:text-[#C89D54] flex flex-wrap items-center gap-2"
+                    >
+                      <span>{langKey("Passport Photos in 5 Mins", "5 நிமிடங்களில் பாஸ்போர்ட் போட்டோ")}</span>
+                      <span aria-hidden="true" className="opacity-50">
+                        ·
+                      </span>
+                      <span>{langKey("Custom Framing", "புகைப்பட பிரேமிங்")}</span>
+                      <span aria-hidden="true" className="opacity-50">
+                        ·
+                      </span>
+                      <span>{langKey("ID Card Printing", "பிவிசி அடையாள அட்டை")}</span>
+                    </motion.div>
+
+                    <motion.h1
+                      id="hero-heading"
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.45, delay: 0.05, ease: EASE_EDITORIAL }}
+                      className="font-display font-semibold text-[#26221E] dark:text-[#F4EFE6] tracking-[-0.02em] leading-[1.08]"
+                      style={{ fontSize: "clamp(2.25rem, 4.1vw, 3.65rem)", textWrap: "balance" }}
+                    >
+                      {language === "ta" ? (
+                        "நம்பிக்கையான புகைப்பட ஸ்டுடியோ, பிரேமிங் & ஆவண உதவி மையம்."
+                      ) : (
+                        <>
+                          Your Neighbourhood{" "}
+                          <span className="italic font-medium text-[#9A7132] dark:text-[#C89D54]">
+                            Photo Studio
+                          </span>
+                          , Framing &amp; Document Desk in Trichy.
+                        </>
+                      )}
+                    </motion.h1>
+
+                    <motion.p
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.45, delay: 0.1, ease: EASE_EDITORIAL }}
+                      className="text-sm sm:text-[15px] text-[#59432C] dark:text-[#B8B0A4] leading-[1.7] max-w-2xl"
+                    >
+                      {langKey(
+                        "Operating since 2011 at No. 1, Naval Building, right beside Oil Mill Bus Stop on Thanjavur Road. Walk in for 5-minute passport & visa photos, handcrafted photo framing, 24-hour renewal of old photographs, official-portal PVC ID card printing, PAN / Aadhaar / Voter ID / Passport filing assistance, and LIC & Star Health advisory.",
+                        "திருச்சி தஞ்சாவூர் ரோடு, ஆயில் மில் பஸ் ஸ்டாப் அருகே நெ. 1, நாவல் கட்டிடத்தில் 2011 முதல் செயல்படும் நேரடி ஸ்டுடியோ — 5 நிமிடங்களில் பாஸ்போர்ட் போட்டோ, தேக்கு மர பிரேமிங், 24 மணி நேரத்தில் பழைய புகைப்படம் புதுப்பித்தல், பிவிசி அடையாள அட்டை பிரிண்டிங், பான் / ஆதார் / வாக்காளர் அட்டை / பாஸ்போர்ட் விண்ணப்ப உதவி மற்றும் எல்ஐசி ஆலோசனை."
+                      )}
+                    </motion.p>
+                  </div>
+
+                  {/* Single Dominant Primary CTA + Clear Supporting Local Actions */}
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.42, delay: 0.15, ease: EASE_EDITORIAL }}
+                    className="space-y-4 pt-1"
+                  >
+                    <div className="flex flex-wrap items-center gap-3">
+                      <a
+                        href="#services"
+                        className="group py-3 px-6 rounded-lg bg-[#26221E] dark:bg-[#C89D54] hover:bg-[#9A7132] dark:hover:bg-[#D5AD67] active:scale-[0.98] text-[#FCFAF6] dark:text-[#0C0B09] text-xs font-semibold inline-flex items-center gap-2 transition-all duration-150 whitespace-nowrap shrink-0"
+                      >
+                        <span>{langKey("Browse All Services", "சேவைகளைப் பார்க்க")}</span>
+                        <ArrowRight
+                          aria-hidden="true"
+                          className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
+                        />
+                      </a>
+
+                      <a
+                        href={buildWhatsAppUrl(
+                          "Hello New Digital Photos, I would like to enquire about a studio service."
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="py-3 px-5 rounded-lg border border-[#DCD0BE] dark:border-[#2A241D] bg-[#FCFAF6] dark:bg-[#141210] hover:border-[#9A7132] dark:hover:border-[#C89D54] active:scale-[0.98] text-[#26221E] dark:text-[#F4EFE6] text-xs font-semibold inline-flex items-center gap-1.5 transition-all duration-150 whitespace-nowrap shrink-0"
+                      >
+                        <MessageCircle
+                          aria-hidden="true"
+                          className="w-3.5 h-3.5 text-[#9A7132] dark:text-[#C89D54]"
+                        />
+                        <span>{langKey("WhatsApp Studio", "வாட்ஸ்அப் தொடர்பு")}</span>
+                      </a>
+
+                      <a
+                        href={STUDIO_INFO.mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="py-3 px-3 text-xs font-semibold text-[#59432C] dark:text-[#A39B8F] hover:text-[#9A7132] dark:hover:text-[#C89D54] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <MapPin aria-hidden="true" className="w-3.5 h-3.5 text-[#9A7132] dark:text-[#C89D54]" />
+                        <span>{langKey("Get Directions", "வழித்தடம்")}</span>
+                        <ExternalLink aria-hidden="true" className="w-3 h-3" />
+                      </a>
+                    </div>
+
+                    {/* Practical Ground-Floor Walk-In Note */}
+                    <p className="text-xs text-[#59432C] dark:text-[#A39B8F] flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 border-t border-[#DCD0BE]/70 dark:border-[#1E1A15]">
+                      <span>
+                        {langKey("Walk-ins welcome 7 days a week", "வாரத்தின் 7 நாட்களும் நேரடி சேவை")}
+                      </span>
+                      <span aria-hidden="true" className="opacity-45">
+                        ·
+                      </span>
+                      <span className="tabular-nums">
+                        {langKey("Mon–Sat 9 AM – 9 PM", "திங்கள்–சனி காலை 9 – இரவு 9")}
+                      </span>
+                    </p>
+                  </motion.div>
+                </div>
+
+                {/* Right Column: Authentic Printed-Border Storefront Photograph */}
+                <motion.div
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.55, delay: 0.08, ease: EASE_EDITORIAL }}
+                  className="lg:col-span-6 flex flex-col"
+                >
+                  <figure className="group flex-1 flex flex-col rounded-xl overflow-hidden border border-[#DCD0BE] dark:border-[#241F19] bg-[#FCFAF6] dark:bg-[#141210] shadow-[0_20px_48px_-24px_rgba(38,34,30,0.22)] dark:shadow-[0_24px_54px_-24px_rgba(0,0,0,0.8)]">
+                    <div className="relative flex-1 min-h-[260px] sm:min-h-[340px] lg:min-h-[370px] bg-[#141210] overflow-hidden">
+                      {!heroImageFailed ? (
+                        <motion.img
+                          initial={{ scale: 1.03, opacity: 0.9 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ duration: 0.75, ease: EASE_EDITORIAL }}
+                          src={STUDIO_INFO.heroImage}
+                          alt={STUDIO_INFO.heroAlt}
+                          loading="eager"
+                          fetchPriority="high"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={() => setHeroImageFailed(true)}
+                          className="w-full h-full object-cover will-change-transform group-hover:scale-[1.02] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-[#1A1714] text-[#C89D54]">
+                          <Camera className="w-10 h-10 opacity-80" />
+                          <span className="font-display text-lg text-[#FAF7F2]">
+                            {STUDIO_INFO.name}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Clean Print-Inspired Caption Strip below the real storefront photo */}
+                    <figcaption className="px-5 py-3.5 border-t border-[#DCD0BE] dark:border-[#241F19] bg-[#FCFAF6] dark:bg-[#141210] flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-display font-semibold text-base sm:text-lg text-[#26221E] dark:text-[#F4EFE6]">
+                        {langKey(STUDIO_INFO.name, STUDIO_INFO.nameTa)}
+                      </span>
+                      <span className="text-[#59432C] dark:text-[#C89D54] font-medium">
+                        {langKey(
+                          "No. 1, Naval Building · Oil Mill Bus Stop",
+                          "நெ. 1, நாவல் கட்டிடம் · ஆயில் மில் பஸ் ஸ்டாப்"
+                        )}
+                      </span>
+                    </figcaption>
+                  </figure>
+                </motion.div>
+              </div>
+            </div>
+          </section>
+
+          {/* SECTION 2 — HERITAGE & LOCAL TRUST (WARM PARCHMENT SURFACE) */}
+          <StudioHeritageSection language={language} serviceCount={SERVICES.length} />
+
+          {/* SECTION 3 — SERVICES DIRECTORY (SOFT CREAM SURFACE) */}
+          <ServicesSection
+            services={SERVICES}
+            language={language}
+            selectedService={selectedService}
+            onSelectService={setSelectedService}
+          />
+
+          {/* SECTION 4 — FEATURED WORK & CRAFT GALLERY (WARM PARCHMENT SURFACE) */}
+          <GallerySection
+            language={language}
+            onOpenServiceById={handleOpenServiceById}
+          />
+
+          {/* SECTION 5 — VERBATIM GOOGLE MAPS REVIEWS (WARM IVORY SURFACE) */}
+          <ReviewsSection language={language} />
+
+          {/* SECTION 6 — PRACTICAL WALK-IN QUESTIONS (SOFT CREAM SURFACE) */}
+          <WalkInFaqSection language={language} />
+
+          {/* SECTION 7 — VISIT THE STUDIO, LANDMARKS, HOURS & DIRECT DESK (WARM PARCHMENT SURFACE) */}
+          <section
+            id="location"
+            aria-labelledby="location-heading"
+            className="scroll-mt-24 sm:scroll-mt-28 w-full px-5 sm:px-8 lg:px-12 xl:px-16 py-18 lg:py-22 bg-[#EFE5D5]/65 dark:bg-[#110F0C]"
+          >
+            <div className="w-full space-y-12">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+                {/* Left 7 Cols: Practical Trichy Address, Landmarks & Hours */}
+                <motion.div
+                  initial={{ opacity: 0, y: 12 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.42, ease: EASE_EDITORIAL }}
+                  className="lg:col-span-7 space-y-7"
+                >
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium tracking-wide text-[#9A7132] dark:text-[#C89D54]">
+                      {langKey("Visit Us in Person · Tiruchirappalli", "நேரில் வருக · திருச்சிராப்பள்ளி")}
+                    </p>
+                    <h2
+                      id="location-heading"
+                      className="font-display font-semibold text-3xl sm:text-4xl text-[#26221E] dark:text-[#F4EFE6] tracking-tight leading-[1.12]"
+                    >
+                      {langKey("Location, Landmark & Opening Hours", "முகவரி, அடையாளம் & திறந்திருக்கும் நேரம்")}
+                    </h2>
+                    <p className="text-sm text-[#59432C] dark:text-[#A39B8F] max-w-xl leading-relaxed pt-0.5">
+                      {langKey(
+                        "Easy to spot right beside Oil Mill Bus Stop on Thanjavur Main Road (Malayappa Nagar / Ariyamangalam side). Walk straight in — no appointment needed.",
+                        "தஞ்சாவூர் மெயின் ரோட்டில் ஆயில் மில் பஸ் ஸ்டாப் அருகே எளிதாகக் கண்டறியலாம். முன்பதிவு இன்றி நேரடியாக உள்ளே வரலாம்."
+                      )}
+                    </p>
+                  </div>
+
+                  {/* Exact Street Address & Landmark */}
+                  <div className="pt-6 border-t border-[#DCD0BE] dark:border-[#241F19] space-y-3">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#9A7132] dark:text-[#C89D54]">
+                      <MapPin aria-hidden="true" className="w-4 h-4" />
+                      <span>{langKey("Studio Address", "ஸ்டுடியோ முகவரி")}</span>
+                    </div>
+                    <address className="not-italic font-display text-xl sm:text-2xl text-[#26221E] dark:text-[#F4EFE6] leading-snug max-w-xl">
+                      {langKey(STUDIO_INFO.address, STUDIO_INFO.addressTa)}
+                    </address>
+                    <p className="text-xs text-[#59432C] dark:text-[#A39B8F]">
+                      {langKey(
+                        "Landmark: Ground floor, Naval Building, directly at Oil Mill Bus Stop on Thanjavur Rd.",
+                        "அடையாளம்: தஞ்சாவூர் ரோடு, ஆயில் மில் பஸ் ஸ்டாப் அருகே உள்ள நாவல் கட்டிடத்தின் தரைத்தளம்."
+                      )}
+                    </p>
+                    <div className="pt-1">
+                      <a
+                        href={STUDIO_INFO.mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#9A7132] dark:text-[#C89D54] hover:underline underline-offset-4"
+                      >
+                        <span>
+                          {langKey("Open Directions in Google Maps", "கூகுள் வரைபடத்தில் வழித்தடம் காண்க")}
+                        </span>
+                        <ExternalLink aria-hidden="true" className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  </div>
+
+                  {/* Operating Hours Ledger */}
+                  <div
+                    id="hours"
+                    className="scroll-mt-24 sm:scroll-mt-28 pt-6 border-t border-[#DCD0BE] dark:border-[#241F19] space-y-3"
+                  >
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#9A7132] dark:text-[#C89D54]">
+                      <Clock aria-hidden="true" className="w-4 h-4" />
+                      <span>{langKey("Opening Hours", "செயல்படும் நேரம்")}</span>
+                    </div>
+                    <dl className="divide-y divide-[#DCD0BE]/80 dark:divide-[#241F19] text-sm">
+                      <div className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                        <dt className="font-medium text-[#26221E] dark:text-[#F4EFE6]">
+                          {langKey(STUDIO_INFO.hours.weekdaysEn, STUDIO_INFO.hours.weekdaysTa)}
+                        </dt>
+                        <dd className="tabular-nums text-[#59432C] dark:text-[#B8B0A4]">
+                          {STUDIO_INFO.hours.weekdaysTime}
+                        </dd>
+                      </div>
+                      <div className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                        <dt className="font-medium text-[#26221E] dark:text-[#F4EFE6]">
+                          {langKey(STUDIO_INFO.hours.sundayEn, STUDIO_INFO.hours.sundayTa)}
+                        </dt>
+                        <dd className="tabular-nums text-[#59432C] dark:text-[#B8B0A4]">
+                          {STUDIO_INFO.hours.sundayTime}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                </motion.div>
+
+                {/* Right 5 Cols: Warm Soft Cream Direct Contact Counter */}
+                <motion.aside
+                  initial={{ opacity: 0, y: 14 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.45, delay: 0.06, ease: EASE_EDITORIAL }}
+                  aria-label={langKey("Direct Studio Contact", "நேரடி தொடர்பு")}
+                  className="lg:col-span-5 bg-[#FCFAF6] dark:bg-[#141210] border border-[#DCD0BE] dark:border-[#241F19] rounded-xl p-6 sm:p-8 space-y-6"
+                >
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-semibold text-[#9A7132] dark:text-[#C89D54]">
+                      {langKey("Direct Studio Counter", "நேரடி தொடர்பு")}
+                    </p>
+                    <h3 className="font-display font-semibold text-2xl sm:text-3xl text-[#26221E] dark:text-[#F4EFE6]">
+                      {langKey("Call, WhatsApp or Drop In", "அழைக்க, வாட்ஸ்அப் செய்ய அல்லது நேரில் வர")}
+                    </h3>
+                    <p className="text-xs text-[#59432C] dark:text-[#A39B8F] leading-relaxed">
+                      {langKey(
+                        "Send photos on WhatsApp for quick printing, ask what documents to bring, or call before you head over.",
+                        "பிரிண்ட் எடுக்க வேண்டிய படங்களை வாட்ஸ்அப்பில் அனுப்பலாம் அல்லது வருவதற்கு முன் தொலைபேசியில் கேட்கலாம்."
+                      )}
+                    </p>
+                  </div>
+
+                  {/* Direct Telephone Numbers */}
+                  <div className="space-y-2 pt-4 border-t border-[#DCD0BE] dark:border-[#241F19]">
+                    <span className="text-xs text-[#59432C] dark:text-[#A39B8F] flex items-center gap-1.5">
+                      <Phone aria-hidden="true" className="w-3.5 h-3.5 text-[#9A7132] dark:text-[#C89D54]" />
+                      <span>{langKey("Phone & WhatsApp", "தொலைபேசி எண்கள்")}</span>
+                    </span>
+                    <div className="space-y-1">
+                      {STUDIO_INFO.phones.map((phone) => (
+                        <a
+                          key={phone.href}
+                          href={phone.href}
+                          className="block font-display font-semibold text-2xl tabular-nums text-[#26221E] dark:text-[#F4EFE6] hover:text-[#9A7132] dark:hover:text-[#C89D54] transition-colors"
+                        >
+                          {phone.display}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Email */}
+                  <div className="space-y-1.5 pt-4 border-t border-[#DCD0BE] dark:border-[#241F19]">
+                    <span className="text-xs text-[#59432C] dark:text-[#A39B8F] flex items-center gap-1.5">
+                      <Mail aria-hidden="true" className="w-3.5 h-3.5 text-[#9A7132] dark:text-[#C89D54]" />
+                      <span>{langKey("Email (for High-Res Print Files)", "மின்னஞ்சல்")}</span>
+                    </span>
+                    <a
+                      href={`mailto:${STUDIO_INFO.email}`}
+                      className="block text-sm font-medium text-[#26221E] dark:text-[#F4EFE6] hover:text-[#9A7132] dark:hover:text-[#C89D54] transition-colors break-all"
+                    >
+                      {STUDIO_INFO.email}
+                    </a>
+                  </div>
+
+                  {/* Direct Action Buttons */}
+                  <div className="pt-4 border-t border-[#DCD0BE] dark:border-[#241F19] grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <a
+                      href={buildWhatsAppUrl(
+                        "Hello New Digital Photos, I would like to enquire about a studio service."
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#26221E] dark:bg-[#C89D54] hover:bg-[#9A7132] dark:hover:bg-[#D5AD67] text-[#FCFAF6] dark:text-[#0C0B09] text-xs font-semibold transition-colors whitespace-nowrap"
+                    >
+                      <MessageCircle aria-hidden="true" className="w-3.5 h-3.5" />
+                      <span>WhatsApp</span>
+                    </a>
+                    <a
+                      href={STUDIO_INFO.mapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-lg border border-[#DCD0BE] dark:border-[#2F2921] hover:border-[#9A7132] dark:hover:border-[#C89D54] text-xs font-semibold text-[#26221E] dark:text-[#F4EFE6] transition-colors whitespace-nowrap"
+                    >
+                      <Navigation aria-hidden="true" className="w-3.5 h-3.5 text-[#9A7132] dark:text-[#C89D54]" />
+                      <span>{langKey("Directions", "வழித்தடம்")}</span>
+                    </a>
+                  </div>
+                </motion.aside>
+              </div>
+
+              {/* Warm Neighbourhood Closing Invitation Strip */}
+              <div className="pt-8 border-t border-[#DCD0BE] dark:border-[#241F19] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <p className="font-display text-xl sm:text-2xl text-[#26221E] dark:text-[#F4EFE6]">
+                  {langKey(
+                    "Need a photo, a frame, or calm help with paperwork today? Stop by at Oil Mill Bus Stop.",
+                    "போட்டோ, பிரேம் அல்லது ஆவண உதவி தேவையா? ஆயில் மில் பஸ் ஸ்டாப் அருகே உள்ள எங்கள் ஸ்டுடியோவிற்கு நேரில் வாருங்கள்."
+                  )}
+                </p>
+                <a
+                  href={STUDIO_INFO.phones[0].href}
+                  className="inline-flex items-center gap-2 text-xs font-semibold text-[#9A7132] dark:text-[#C89D54] hover:underline underline-offset-4 whitespace-nowrap shrink-0 tabular-nums"
+                >
+                  <Phone aria-hidden="true" className="w-3.5 h-3.5" />
+                  <span>{langKey(`Call ${STUDIO_INFO.phones[0].display}`, `அழைக்க ${STUDIO_INFO.phones[0].display}`)}</span>
+                </a>
+              </div>
+            </div>
+          </section>
+        </main>
+
+        {/* MINIMAL EDITORIAL FOOTER (with extra bottom spacing on mobile for the thumb action bar) */}
+        <footer className="w-full border-t border-[#DCD0BE] dark:border-[#1E1A15] bg-[#F7F3EB] dark:bg-[#0C0B09] px-5 sm:px-8 lg:px-12 xl:px-16 pt-8 pb-24 md:py-9 text-xs text-[#59432C] dark:text-[#A39B8F]">
+          <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-left">
+              <p className="font-display font-semibold text-base text-[#26221E] dark:text-[#F4EFE6]">
+                {langKey(STUDIO_INFO.name, STUDIO_INFO.nameTa)}
+              </p>
+              <span aria-hidden="true" className="hidden sm:inline opacity-45">
+                ·
+              </span>
+              <span>{langKey(STUDIO_INFO.shortAddress, STUDIO_INFO.shortAddressTa)}</span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <a href="#services" className="hover:text-[#26221E] dark:hover:text-[#F4EFE6] transition-colors">
+                {langKey("Services", "சேவைகள்")}
+              </a>
+              <a href="#gallery" className="hover:text-[#26221E] dark:hover:text-[#F4EFE6] transition-colors">
+                {langKey("Gallery", "படைப்புகள்")}
+              </a>
+              <a href="#reviews" className="hover:text-[#26221E] dark:hover:text-[#F4EFE6] transition-colors">
+                {langKey("Reviews", "விமர்சனங்கள்")}
+              </a>
+              <a href="#location" className="hover:text-[#26221E] dark:hover:text-[#F4EFE6] transition-colors">
+                {langKey("Location", "முகவரி")}
+              </a>
+              <span aria-hidden="true" className="opacity-45">
+                ·
+              </span>
+              <p className="tabular-nums">
+                © {STUDIO_INFO.establishedYear}–2026
+              </p>
+            </div>
+          </div>
+        </footer>
+
+        {/* MOBILE-ONLY THUMB-FRIENDLY QUICK ACTION BAR (Compact 56px height) */}
+        <nav
+          aria-label={langKey("Quick studio actions", "விரைவு தொடர்பு")}
+          className="md:hidden fixed bottom-0 inset-x-0 z-30 h-14 bg-[#FCFAF6]/96 dark:bg-[#141210]/96 backdrop-blur-md border-t border-[#DCD0BE] dark:border-[#241F19] grid grid-cols-3 divide-x divide-[#DCD0BE]/80 dark:divide-[#241F19] shadow-[0_-8px_24px_-12px_rgba(38,34,30,0.16)]"
+        >
+          <a
+            href={buildWhatsAppUrl(
+              "Hello New Digital Photos, I would like to enquire about a studio service."
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-center gap-1.5 text-xs font-semibold text-[#26221E] dark:text-[#F4EFE6] active:bg-[#EFE5D5] dark:active:bg-[#1F1B16] transition-colors"
+          >
+            <MessageCircle aria-hidden="true" className="w-4 h-4 text-[#9A7132] dark:text-[#C89D54]" />
+            <span>WhatsApp</span>
+          </a>
+          <a
+            href={STUDIO_INFO.mapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-center gap-1.5 text-xs font-semibold text-[#26221E] dark:text-[#F4EFE6] active:bg-[#EFE5D5] dark:active:bg-[#1F1B16] transition-colors"
+          >
+            <MapPin aria-hidden="true" className="w-4 h-4 text-[#9A7132] dark:text-[#C89D54]" />
+            <span>{langKey("Directions", "வழித்தடம்")}</span>
+          </a>
+          <a
+            href={STUDIO_INFO.phones[0].href}
+            className="flex items-center justify-center gap-1.5 text-xs font-semibold bg-[#26221E] dark:bg-[#C89D54] text-[#FCFAF6] dark:text-[#0C0B09] active:opacity-90 transition-opacity"
+          >
+            <Phone aria-hidden="true" className="w-4 h-4" />
+            <span>{langKey("Call", "அழைக்க")}</span>
+          </a>
+        </nav>
+
+        {/* ACCESSIBLE SERVICE DETAIL MODAL */}
+        <AnimatePresence>
+          {selectedService && (
+            <ServiceDetailModal
+              service={selectedService}
+              onClose={() => setSelectedService(null)}
+              language={language}
+            />
+          )}
+        </AnimatePresence>
+      </div>
+    </MotionConfig>
   );
 }

@@ -1,379 +1,252 @@
-import { useState } from "react";
-import { X, Clock, HelpCircle, CheckCircle2, ShieldCheck, CalendarRange, Sparkles } from "lucide-react";
+import { useEffect } from "react";
+import {
+  X,
+  Clock,
+  CheckCircle2,
+  MapPin,
+  Phone,
+  MessageCircle,
+  Info
+} from "lucide-react";
 import { motion } from "motion/react";
 import { Service } from "../types";
+import {
+  STUDIO_INFO,
+  Language,
+  buildWhatsAppUrl
+} from "../config/studioContent";
 
 interface ServiceDetailModalProps {
   service: Service;
   onClose: () => void;
-  onBook: () => void;
-  language: "en" | "ta";
+  language: Language;
 }
 
-export default function ServiceDetailModal({ service, onClose, onBook, language }: ServiceDetailModalProps) {
-  // Option states for custom photo framing
-  const [frameDesign, setFrameDesign] = useState<"wood" | "black" | "brown_gold" | "gold">("wood");
-  const [deliveryDay, setDeliveryDay] = useState<"same" | "next" | "2days">("2days");
-  const [photoSize, setPhotoSize] = useState<"4x6" | "6x4" | "12x8" | "8x12">("4x6");
+export default function ServiceDetailModal({
+  service,
+  onClose,
+  language
+}: ServiceDetailModalProps) {
+  const isIdCardPrinting = service.id === "id-card-printing";
+  const isGovernmentAssistance = service.category === "Government Services";
+  const isVestigeDistributor = service.category === "Vestige & Business";
 
-  // Dynamic price calculation helper
-  const getDynamicPrice = () => {
-    let price = service.price;
-    if (service.id === "custom-frames") {
-      if (photoSize === "12x8" || photoSize === "8x12") {
-        price += 400; // Large sizes are ₹1200 base
-      }
-      if (deliveryDay === "same") {
-        price += 150;
-      } else if (deliveryDay === "next") {
-        price += 80;
-      }
-    }
-    return price;
-  };
+  const langKey = (en: string, ta: string) => (language === "ta" ? ta : en);
 
-  // Localized title/name helper
-  const t = (enKey: string) => {
-    if (language === "ta") {
-      if (service.name === "Instant Passport Photos") return "உடனடி பாஸ்போர்ட் புகைப்படங்கள்";
-      if (service.name === "Premium Photo Printing") return "பிரீமியம் புகைப்பட அச்சிடுதல்";
-      if (service.name === "Custom Photo Framing") return "தனிப்பயன் புகைப்பட சட்டகம்";
-      if (service.name === "Digital Photo Restoration") return "டிஜிட்டல் புகைப்பட மறுசீரமைப்பு";
-      if (service.name === "PAN Card Services (New/Correction)") return "பான் கார்டு சேவைகள் (புதிய/திருத்தம்)";
-      if (service.name === "Aadhaar Support Services") return "ஆதார் உதவி சேவைகள்";
-      if (service.name === "New Passport Application Assistance") return "புதிய பாஸ்போர்ட் விண்ணப்ப உதவி";
-      if (service.name === "Passport Renewal Filing Assistance") return "பாஸ்போர்ட் புதுப்பித்தல் உதவி";
-      if (service.name === "LIC Life Insurance Consultation") return "எல்ஐசி ஆயுள் காப்பீட்டு ஆலோசனை";
-      if (service.name === "Star Health Medical Policy Advisory") return "ஸ்டார் ஹெல்த் மருத்துவ காப்பீட்டு ஆலோசனை";
-    }
-    return enKey;
-  };
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [onClose]);
 
-  const dynamicPrice = getDynamicPrice();
+  const serviceTitle = language === "ta" ? service.nameTa || service.name : service.name;
+  const whatsappHref = buildWhatsAppUrl(
+    `Hello New Digital Photos, I would like to enquire about "${service.name}".`
+  );
 
   return (
-    <div className="fixed inset-0 bg-neutral-900/40 backdrop-blur-md z-40 flex items-center justify-center p-4 sm:p-6" id="service-detail-modal">
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.18 }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="service-modal-title"
+      className="fixed inset-0 bg-black/72 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      id="service-detail-modal"
+      onClick={onClose}
+    >
       <motion.div
-        initial={{ y: 20, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 20, opacity: 0 }}
-        className="bg-white dark:bg-[#161617] rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl relative border border-neutral-100/30 dark:border-neutral-800"
+        initial={{ y: 24, opacity: 0, scale: 0.98 }}
+        animate={{ y: 0, opacity: 1, scale: 1 }}
+        exit={{ y: 18, opacity: 0, scale: 0.98 }}
+        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        onClick={(e) => e.stopPropagation()}
+        className="bg-[#FAF7F2] dark:bg-[#141210] text-[#141210] dark:text-[#F4EFE6] rounded-t-2xl sm:rounded-xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-[#E4DCCB] dark:border-[#2A241D]"
       >
-        {/* Sticky Header */}
-        <div className="sticky top-0 bg-white/95 dark:bg-[#161617]/95 backdrop-blur-md px-6 py-5 border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between z-10 transition-all">
-          <div>
-            <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-mono tracking-wider uppercase bg-neutral-100 dark:bg-neutral-800 px-2 py-0.5 rounded-full">
-              {language === "ta" ? service.categoryTa || service.category : service.category}
-            </span>
-            <h3 className="font-display font-medium text-xl text-neutral-900 dark:text-white mt-1">
-              {t(service.name)}
+        {/* Header */}
+        <div className="px-6 py-5 border-b border-[#E4DCCB] dark:border-[#241F19] flex items-start justify-between gap-4 shrink-0">
+          <div className="space-y-1">
+            <p className="text-xs text-[#9A7132] dark:text-[#C89D54] font-medium">
+              {isGovernmentAssistance
+                ? langKey("Application Filing Assistance", "அரசு விண்ணப்ப உதவி")
+                : isVestigeDistributor
+                  ? langKey("Independent Vestige Distributor", "சுயாதீன வெஸ்டிஜ் விநியோகஸ்தர்")
+                  : language === "ta"
+                    ? service.categoryTa || service.category
+                    : service.category}
+            </p>
+            <h3
+              id="service-modal-title"
+              className="font-display font-semibold text-2xl sm:text-[1.7rem] leading-tight text-[#141210] dark:text-[#F4EFE6]"
+            >
+              {serviceTitle}
             </h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors focus:outline-none cursor-pointer"
+            aria-label={langKey("Close details", "விவரத்தை மூடு")}
+            className="w-9 h-9 rounded-lg border border-[#E4DCCB] dark:border-[#2A241D] bg-[#F2ECE1] dark:bg-[#1C1814] flex items-center justify-center hover:border-[#C89D54] transition-colors cursor-pointer shrink-0"
           >
-            <X className="w-4 h-4 text-neutral-700 dark:text-neutral-300" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Content */}
-        <div className="p-6 space-y-6">
-          {/* Main Description */}
+        {/* Scrollable Body */}
+        <div className="p-6 space-y-5 overflow-y-auto">
           <div className="space-y-2">
-            <h4 className="text-xs font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider">
-              {language === "ta" ? "சேவை விளக்கம்" : "Service Overview"}
-            </h4>
-            <p className="text-neutral-700 dark:text-neutral-300 text-sm leading-relaxed">
-              {language === "ta" ? service.descriptionTa || service.description : service.description}
+            <p className="text-[#3E3830] dark:text-[#D5CEC2] text-sm leading-relaxed">
+              {language === "ta"
+                ? service.descriptionTa || service.description
+                : service.description}
             </p>
+            {(service.specs || service.specsTa) && (
+              <p className="text-xs text-[#6B6155] dark:text-[#A39B8F] leading-relaxed">
+                {language === "ta" ? service.specsTa || service.specs : service.specs}
+              </p>
+            )}
           </div>
 
-          {/* CUSTOM FRAME CONFIGURATOR */}
-          {service.id === "custom-frames" && (
-            <div className="border border-neutral-200 dark:border-neutral-800 rounded-3xl p-5 space-y-5 bg-neutral-50/50 dark:bg-[#1c1c1e]/40 transition-all">
-              <div className="flex items-center gap-1.5 border-b border-neutral-150 dark:border-neutral-800 pb-2">
-                <Sparkles className="w-4 h-4 text-[#0071E3] dark:text-[#2997FF]" />
-                <h5 className="text-xs font-semibold text-neutral-800 dark:text-neutral-200 uppercase tracking-widest font-mono">
-                  {language === "ta" ? "ஃபிரேம் விபரங்களைத் தேர்வுசெய்க" : "Framing Customizer"}
-                </h5>
-              </div>
+          {/* Turnaround Strip (No Rates/Prices) */}
+          <div className="py-4 border-y border-[#E4DCCB] dark:border-[#241F19] space-y-1.5">
+            <span className="text-xs text-[#6B6155] dark:text-[#A39B8F] flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-[#9A7132] dark:text-[#C89D54]" />
+              <span>{langKey("Turnaround", "வழங்கப்படும் நேரம்")}</span>
+            </span>
+            <p className="text-xl font-display font-semibold text-[#141210] dark:text-[#F4EFE6] tabular-nums">
+              {language === "ta" ? service.timeTa || service.time : service.time}
+            </p>
 
-              {/* 1. Frame Border Design */}
-              <div className="space-y-2">
-                <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider font-mono">
-                  {language === "ta" ? "1. சட்ட வடிவமைப்பு (டிசைன்)" : "1. Frame Design"}
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(["wood", "black", "brown_gold", "gold"] as const).map((design) => {
-                    const labels = {
-                      wood: { en: "Teak Wood", ta: "தேக்கு மரம்" },
-                      black: { en: "Sleek Black", ta: "மெல்லிய கறுப்பு" },
-                      brown_gold: { en: "Brown & Gold", ta: "பழுப்பு மற்றும் தங்கம்" },
-                      gold: { en: "Royal Gold", ta: "ராஜ தங்கம்" }
-                    };
-                    const colors = {
-                      wood: "border-amber-700 bg-amber-50/40 dark:bg-amber-950/20 text-amber-900 dark:text-amber-300",
-                      black: "border-neutral-950 bg-neutral-900 text-white",
-                      brown_gold: "border-[#5c3a21] bg-[#5c3a21]/10 text-[#5c3a21] dark:text-amber-250",
-                      gold: "border-yellow-600 bg-yellow-50/50 dark:bg-yellow-950/20 text-yellow-900 dark:text-yellow-300"
-                    };
-                    const isSelected = frameDesign === design;
-                    return (
-                      <button
-                        key={design}
-                        type="button"
-                        onClick={() => setFrameDesign(design)}
-                        className={`p-2.5 rounded-xl border text-[10px] text-center font-medium transition-all flex flex-col items-center justify-center gap-1 cursor-pointer ${
-                          isSelected 
-                            ? `${colors[design]} ring-2 ring-[#0071E3]/20 dark:ring-[#2997FF]/20 font-semibold scale-[1.03] shadow-xs` 
-                            : "border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1c1c1e] hover:border-neutral-300 dark:hover:border-neutral-700 text-neutral-600 dark:text-neutral-400"
-                        }`}
-                      >
-                        <span className={`w-3.5 h-3.5 rounded-full border ${
-                          design === "wood" ? "bg-amber-800 border-amber-900" :
-                          design === "black" ? "bg-neutral-900 border-black" :
-                          design === "brown_gold" ? "bg-[#5c3a21] border-yellow-405 border-2" : "bg-yellow-400 border-yellow-500"
-                        }`} />
-                        <span className="truncate max-w-full">{labels[design][language]}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+            {service.id === "custom-frames" && (
+              <p className="text-xs text-[#9A7132] dark:text-[#C89D54] pt-1 font-medium">
+                {langKey(
+                  "Urgent turnaround requires an additional fee.",
+                  "அவசர / உடனடி டெலிவரிக்கு கூடுதல் கட்டணம் பொருந்தும்."
+                )}
+              </p>
+            )}
+          </div>
 
-              {/* 2. Photo Size with Visualization */}
-              <div className="space-y-3">
-                <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider font-mono">
-                  {language === "ta" ? "2. புகைப்படம் அளவு மற்றும் காட்சி" : "2. Photo Size & Live Scale Preview"}
-                </label>
-                <div className="grid grid-cols-4 gap-2">
-                  {(["4x6", "6x4", "12x8", "8x12"] as const).map((size) => {
-                    const isSelected = photoSize === size;
-                    return (
-                      <button
-                        key={size}
-                        type="button"
-                        onClick={() => setPhotoSize(size)}
-                        className={`p-2 rounded-xl border text-xs text-center font-mono font-medium transition-all cursor-pointer ${
-                          isSelected 
-                            ? "border-[#0071E3] dark:border-[#2997FF] bg-[#0071E3]/5 dark:bg-[#2997FF]/10 text-[#0071E3] dark:text-[#2997FF] font-bold ring-1 ring-[#0071E3]/20 dark:ring-[#2997FF]/20" 
-                            : "border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1c1c1e] hover:border-neutral-300 dark:hover:border-neutral-700 text-neutral-600 dark:text-neutral-400"
-                        }`}
-                      >
-                        {size}
-                        <div className="text-[8px] opacity-75 sm:block hidden font-sans mt-0.5">
-                          {size === "4x6" || size === "6x4" ? "Small (₹800)" : "Large (₹1200)"}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* VISUALIZATION CONTAINER */}
-                <div className="border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#101011] rounded-2xl p-4 flex flex-col items-center justify-center min-h-[160px] relative overflow-hidden shadow-xs transition-all">
-                  {/* Backdrop Wall Guideline */}
-                  <div className="absolute inset-x-0 bottom-3 border-b border-neutral-100 dark:border-neutral-900 flex justify-between px-4 text-[9px] text-neutral-400 dark:text-neutral-550 font-mono select-none">
-                    <span>{language === "ta" ? "ஸ்டுடியோ மேஜை / சுவர்" : "Wall Mount Line"}</span>
-                    <span>Proportion Scale</span>
-                  </div>
-
-                  {/* Frame rendering using motion */}
-                  <motion.div
-                    animate={{
-                      width: photoSize === "4x6" ? 64 : photoSize === "6x4" ? 96 : photoSize === "12x8" ? 160 : 110,
-                      height: photoSize === "4x6" ? 96 : photoSize === "6x4" ? 64 : photoSize === "12x8" ? 110 : 160,
-                      borderWidth: frameDesign === "wood" ? 6 : frameDesign === "black" ? 5 : frameDesign === "brown_gold" ? 6 : 7,
-                      borderColor: 
-                        frameDesign === "wood" ? "#92400e" : 
-                        frameDesign === "black" ? "#000000" :
-                        frameDesign === "brown_gold" ? "#4a2c11" : 
-                        "#eab308"
-                    }}
-                    transition={{ type: "spring", stiffness: 100, damping: 15 }}
-                    className="bg-neutral-100 dark:bg-neutral-800 rounded-xs relative flex items-center justify-center shadow-lg"
-                  >
-                    {/* Inner gold stripes around the frame for Brown & Gold Design */}
-                    {frameDesign === "brown_gold" && (
-                      <div className="absolute -inset-[3px] border border-yellow-400 pointer-events-none rounded-xs z-10 opacity-90 shadow-[inset_0_0_0_1px_#ca8a04]" />
-                    )}
-
-                    {/* Inner Picture */}
-                    <div className="absolute inset-1 bg-neutral-200 dark:bg-neutral-700 border border-white/40 dark:border-neutral-800 flex items-center justify-center overflow-hidden">
-                      <svg viewBox="0 0 100 100" className="w-[60%] h-[60%] text-neutral-350 dark:text-neutral-550 opacity-60" fill="currentColor">
-                        <path d="M50 30 L85 85 L15 85 Z" />
-                        <circle cx="35" cy="35" r="10" />
-                      </svg>
-                      <div className="absolute inset-x-0 bottom-1 text-center text-[7px] font-mono tracking-tighter text-neutral-500 dark:text-neutral-400 font-bold">
-                        {photoSize}
-                      </div>
-                    </div>
-                  </motion.div>
-
-                  <div className="text-[10px] text-neutral-500 dark:text-neutral-400 text-center mt-3 font-sans select-none z-10">
-                    {language === "ta" ? "வடிவம்:" : "Active Size: "}
-                    <strong className="text-neutral-800 dark:text-neutral-200 font-mono ml-1">
-                      {photoSize} ({photoSize === "4x6" || photoSize === "6x4" ? (language === "ta" ? "மேசை அளவு" : "Desk Frame") : (language === "ta" ? "பெரிய சுவர் அளவு" : "Wall Frame")})
-                    </strong>
-                  </div>
-                </div>
-              </div>
-
-              {/* 3. Delivery Speed Selection */}
-              <div className="space-y-2">
-                <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider font-mono">
-                  {language === "ta" ? "3. டெலிவரி நாள் தேர்வு செய்க" : "3. Select Delivery Day"}
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(["same", "next", "2days"] as const).map((day) => {
-                    const labels = {
-                      same: { en: "Same Day", ta: "இன்றே விநியோகம்" },
-                      next: { en: "Next Day", ta: "அடுத்த நாள்" },
-                      "2days": { en: "2+ Days Standard", ta: "சாதாரண (2-3 நாட்கள்)" }
-                    };
-                    const offset = {
-                      same: "+₹150",
-                      next: "+₹80",
-                      "2days": "No extra"
-                    };
-                    const isSelected = deliveryDay === day;
-                    return (
-                      <button
-                        key={day}
-                        type="button"
-                        onClick={() => setDeliveryDay(day)}
-                        className={`p-2 rounded-xl border text-[10px] text-center font-medium transition-all cursor-pointer ${
-                          isSelected 
-                            ? "border-[#0071E3] dark:border-[#2997FF] bg-[#0071E3]/5 dark:bg-[#2997FF]/10 text-[#0071E3] dark:text-[#2997FF] font-bold" 
-                            : "border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1c1c1e] hover:border-neutral-300 dark:hover:border-neutral-700 text-neutral-600 dark:text-neutral-400"
-                        }`}
-                      >
-                        <div className="truncate max-w-full">{labels[day][language]}</div>
-                        <div className="text-[8px] font-mono opacity-75 dark:opacity-65 mt-0.5">{offset[day]}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Quick Specifications / Tech Specs */}
-          {service.specs && (
-            <div className="bg-neutral-50 dark:bg-neutral-800/20 rounded-2xl p-5 border border-neutral-100/50 dark:border-neutral-800 space-y-1.5 transition-all">
-              <h5 className="text-xs font-semibold text-neutral-800 dark:text-neutral-200 flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-neutral-600 dark:text-neutral-450" />
-                {language === "ta" ? "பிரீமியம் விவரக்குறிப்புகள்" : "Premium Specifications"}
-              </h5>
-              <p className="text-neutral-600 dark:text-neutral-300 text-xs leading-relaxed">
-                {language === "ta" ? service.specsTa || service.specs : service.specs}
+          {/* Independent Application Assistance Disclaimer */}
+          {isGovernmentAssistance && (
+            <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-[#F2ECE1]/80 dark:bg-[#1A1714] border border-[#E4DCCB] dark:border-[#2A241D] text-xs text-[#5A5247] dark:text-[#B8B0A4] leading-relaxed">
+              <Info className="w-4 h-4 text-[#9A7132] dark:text-[#C89D54] shrink-0 mt-0.5" />
+              <p>
+                {langKey(
+                  "Independent application facilitation service by New Digital Photos. Final processing and issuance are handled exclusively by the respective government authority.",
+                  "இது நியூ டிஜிட்டல் போட்டோஸ் வழங்கும் தனியார் விண்ணப்ப உதவி சேவையாகும். இறுதி ஒப்புதல் மற்றும் அட்டை வழங்கல் தொடர்புடைய அரசு துறையால் மேற்கொள்ளப்படும்."
+                )}
               </p>
             </div>
           )}
 
-          {/* Metrics (Pricing & Time) */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="border border-neutral-100 dark:border-neutral-800 rounded-2xl p-4 flex flex-col justify-between bg-white dark:bg-[#161617]">
-              <span className="text-xs text-neutral-500 dark:text-neutral-450">
-                {language === "ta" ? "கட்டணம்" : "Service Cost"}
-              </span>
-              <span className="text-xl font-display font-semibold text-neutral-900 dark:text-white mt-2">
-                {service.price === 0 
-                  ? (language === "ta" ? "இலவச ஆலோசனை" : "Free Consultation")
-                  : `₹${dynamicPrice}`
-                }
-              </span>
+          {/* Independent Vestige Distributor Disclaimer */}
+          {isVestigeDistributor && (
+            <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-[#F2ECE1]/80 dark:bg-[#1A1714] border border-[#E4DCCB] dark:border-[#2A241D] text-xs text-[#5A5247] dark:text-[#B8B0A4] leading-relaxed">
+              <Info className="w-4 h-4 text-[#9A7132] dark:text-[#C89D54] shrink-0 mt-0.5" />
+              <p>
+                {langKey(
+                  "Independent Vestige distributor facilitation by New Digital Photos. We operate as an independent distributor and do not represent the official Vestige corporate business authority.",
+                  "இது நியூ டிஜிட்டல் போட்டோஸின் சுயாதீன வெஸ்டிஜ் விநியோகஸ்தரால் (Independent Distributor) வழங்கப்படும் சேவையாகும். நாங்கள் வெஸ்டிஜ் நிறுவனத்தின் அதிகாரப்பூர்வ தலைமை நிர்வாகம் அல்ல."
+                )}
+              </p>
             </div>
-            <div className="border border-neutral-100 dark:border-neutral-800 rounded-2xl p-4 flex flex-col justify-between bg-white dark:bg-[#161617]">
-              <span className="text-xs text-neutral-500 dark:text-neutral-450">
-                {language === "ta" ? "மதிப்பிடப்பட்ட அல்லது விநியோக நேரம்" : "Estimated Duration"}
-              </span>
-              <span className="text-xl font-display font-semibold text-neutral-900 dark:text-white mt-2 flex items-center gap-1.5">
-                <Clock className="w-5 h-5 text-neutral-500 dark:text-neutral-400 shrink-0" />
-                <span>
-                  {service.id === "custom-frames" 
-                    ? (deliveryDay === "same" ? (language === "ta" ? "இன்றே" : "Same Day") : deliveryDay === "next" ? (language === "ta" ? "நாளைக்கே" : "Next Day") : (language === "ta" ? "2-3 நாட்கள்" : "2-3 Days"))
-                    : (service.id === "passport-photo" ? (language === "ta" ? "10 நிமிடங்கள்" : "10 Mins") : (language === "ta" ? service.timeTa || service.time : service.time))
-                  }
-                </span>
-              </span>
-            </div>
-          </div>
+          )}
 
-          {/* Required Documents check-list */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider">
-              {language === "ta" ? "தேவையான ஆவணங்கள் / கோப்புகள்" : "Required Items"}
+          {/* Required Items / Included ID Cards */}
+          <div className="space-y-2.5">
+            <h4 className="text-xs font-semibold text-[#9A7132] dark:text-[#C89D54]">
+              {isIdCardPrinting
+                ? langKey("Included ID Cards We Print", "அச்சிடப்படும் அடையாள அட்டைகள்")
+                : langKey("What to Bring / Required Documents", "தேவையான ஆவணங்கள்")}
             </h4>
-            <div className="bg-neutral-50/50 dark:bg-neutral-800/10 rounded-2xl p-4 border border-neutral-100/50 dark:border-neutral-800 space-y-2.5 transition-all">
-              {(language === "ta" && service.documentsTa ? service.documentsTa : service.documents).map((doc, i) => (
-                <div key={i} className="flex items-start gap-2.5 text-xs text-neutral-700 dark:text-neutral-300">
-                  <CheckCircle2 className="w-4 h-4 text-neutral-900 dark:text-neutral-100 shrink-0 mt-0.5" />
-                  <span className="leading-tight">{doc}</span>
+            <div
+              className={
+                isIdCardPrinting ? "grid grid-cols-1 sm:grid-cols-2 gap-2" : "space-y-2"
+              }
+            >
+              {(language === "ta" && service.documentsTa
+                ? service.documentsTa
+                : service.documents
+              ).map((doc, i) => (
+                <div
+                  key={i}
+                  className={
+                    isIdCardPrinting
+                      ? "flex items-center gap-2 px-3 py-2 rounded-lg bg-[#F2ECE1] dark:bg-[#1C1814] border border-[#E4DCCB] dark:border-[#2A241D] text-xs font-medium text-[#141210] dark:text-[#F4EFE6]"
+                      : "flex items-center gap-2.5 text-xs sm:text-[13px] text-[#3E3830] dark:text-[#D5CEC2]"
+                  }
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#9A7132] dark:text-[#C89D54] shrink-0" />
+                  <span>{doc}</span>
                 </div>
               ))}
             </div>
           </div>
+        </div>
 
-          {/* General FAQ about this service */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-semibold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider flex items-center gap-1.5">
-              <HelpCircle className="w-4 h-4 text-neutral-400 dark:text-neutral-500" />
-              {language === "ta" ? "அடிக்கடி கேட்கப்படும் கேள்விகள்" : "Frequently Asked Questions"}
-            </h4>
-            <div className="space-y-3 border-t border-neutral-100 dark:border-neutral-800 pt-3">
-              <div className="space-y-1">
-                <p className="text-xs font-medium text-neutral-900 dark:text-white">
-                  {language === "ta" 
-                    ? "தேவையான ஆவணங்கள் என்னிடம் இல்லையெனில் நான் என்ன செய்ய வேண்டும்?" 
-                    : "What if I do not have all required documents?"
-                  }
-                </p>
-                <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                  {language === "ta"
-                    ? "கவலைப்பட வேண்டாம். எங்களது வாடிக்கையாளர் ஆலோசனை குழு மாற்று ஆவணங்களை பரிந்துரைக்கும். உதவிக்கு எங்கள் AI சாட்டிடம் கேட்கலாம்."
-                    : "No worries! Our team can recommend alternatives or assist with getting temporary certificates. Contact us or ask our AI chat directly."
-                  }
-                </p>
-              </div>
-              <div className="space-y-1">
-                <p className="text-xs font-medium text-neutral-900 dark:text-white">
-                  {language === "ta" 
-                    ? "நேரடியாக கடைக்கு வர வேண்டுமா அல்லது ஆன்லைனில் செய்யலாமா?" 
-                    : "Does this require a physical visit?"
-                  }
-                </p>
-                <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                  {language === "ta"
-                    ? "புகைப்படங்கள் மற்றும் நேரடி ஃபிரேம்கள் தவிர, பெரும்பாலான அரசு சேவைகள் மற்றும் ஆலோசனை சேவைகளை எங்கள் ஆன்லைன் ஆவண போர்டல் மூலமாகவே முடித்துக்கொள்ளலாம்."
-                    : "Except for physical photo frame pick-up, most government filing guidance can be processed entirely online via your portal."
-                  }
-                </p>
-              </div>
+        {/* Footer with Direct Static Contact Links */}
+        <div className="bg-[#F2ECE1] dark:bg-[#1A1714] border-t border-[#E4DCCB] dark:border-[#241F19] px-6 py-4 space-y-3 shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5A5247] dark:text-[#B8B0A4]">
+            <span className="flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-[#9A7132] dark:text-[#C89D54]" />
+              <span>{langKey(STUDIO_INFO.shortAddress, STUDIO_INFO.shortAddressTa)}</span>
+            </span>
+            <div className="flex items-center gap-2 tabular-nums">
+              <a
+                href={STUDIO_INFO.phones[0].href}
+                className="hover:text-[#9A7132] dark:hover:text-[#C89D54] font-medium"
+              >
+                {STUDIO_INFO.phones[0].display}
+              </a>
+              <span aria-hidden="true">/</span>
+              <a
+                href={STUDIO_INFO.phones[1].href}
+                className="hover:text-[#9A7132] dark:hover:text-[#C89D54] font-medium"
+              >
+                {STUDIO_INFO.phones[1].display}
+              </a>
             </div>
           </div>
-        </div>
 
-        {/* Action footer */}
-        <div className="sticky bottom-0 bg-neutral-50 dark:bg-neutral-900 border-t border-neutral-100/80 dark:border-neutral-800/85 px-6 py-4 flex items-center justify-between gap-4 z-10">
-          <div className="text-[10px] text-neutral-500 dark:text-neutral-450 max-w-[50%] mr-2 sm:block hidden">
-            Our studio is family-owned and officially registered since 2011. Your privacy is strongly guaranteed.
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={whatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#141210] dark:bg-[#C89D54] hover:bg-[#9A7132] dark:hover:bg-[#D5AD67] active:scale-[0.98] text-[#FAF7F2] dark:text-[#0A0908] text-xs font-semibold transition-all whitespace-nowrap"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>{langKey("WhatsApp Enquiry", "வாட்ஸ்அப் தொடர்பு")}</span>
+            </a>
+
+            <a
+              href={STUDIO_INFO.phones[0].href}
+              className="inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-lg border border-[#D8CEBC] dark:border-[#2F2921] hover:border-[#9A7132] dark:hover:border-[#C89D54] active:scale-[0.98] text-xs font-semibold text-[#141210] dark:text-[#F4EFE6] transition-all whitespace-nowrap"
+            >
+              <Phone className="w-3.5 h-3.5 text-[#9A7132] dark:text-[#C89D54]" />
+              <span>{langKey("Call Studio", "அழைக்க")}</span>
+            </a>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="ml-auto py-2.5 px-3.5 rounded-lg text-xs font-medium text-[#6B6155] dark:text-[#A39B8F] hover:text-[#141210] dark:hover:text-[#F4EFE6] active:scale-[0.98] transition-all cursor-pointer"
+            >
+              {langKey("Close", "மூடு")}
+            </button>
           </div>
-          <button
-            onClick={() => {
-              // Pass the dynamic options if framing using a dirty custom object property or similar
-              // We alter the service price temporarily so that the booking takes the modified amount
-              const configuredService = { ...service, price: dynamicPrice };
-              onClose();
-              onBook();
-            }}
-            className="bg-[#0071E3] dark:bg-[#1483EC] hover:bg-[#0077ED] dark:hover:bg-[#208DF5] text-white rounded-full px-6 py-3 text-xs font-medium flex items-center gap-2 transition-all hover:shadow-lg dark:hover:shadow-neutral-900 shrink-0 cursor-pointer w-full sm:w-auto justify-center"
-          >
-            <CalendarRange className="w-4 h-4" />
-            {language === "ta" ? "இப்போது முன்பதிவு செய்" : "Book Service Now"}
-          </button>
         </div>
       </motion.div>
-    </div>
+    </motion.div>
   );
 }
