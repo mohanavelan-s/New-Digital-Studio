@@ -6,5 +6,4 @@ Allow: /og/
 # Keep internal non-public paths out of search indexes
 Disallow: /api/
 
-Sitemap: https://newdigitalphotostudio.com/sitemap.xml
-Host: https://newdigitalphotostudio.com
+Sitemap: https://www.newdigitalphotostudio.com/sitemap.xml

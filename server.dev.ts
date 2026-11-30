@@ -27,13 +27,6 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(process.cwd(), "dist");
-    app.use(
-      express.static(distPath, {
-        maxAge: "1y",
-        immutable: true,
-        index: false
-      })
-    );
     app.get("/services/:serviceId", (req, res) => {
       const safeId = req.params.serviceId.replace(/[^a-z0-9-]/gi, "");
       const serviceHtml = path.join(distPath, "services", safeId, "index.html");
@@ -43,6 +36,14 @@ async function startServer() {
       }
       res.sendFile(path.join(distPath, "index.html"));
     });
+    app.use(
+      express.static(distPath, {
+        maxAge: "1y",
+        immutable: true,
+        index: false,
+        redirect: false
+      })
+    );
     app.get("*", (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });

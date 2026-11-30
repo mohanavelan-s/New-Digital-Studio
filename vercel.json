@@ -50,6 +50,19 @@
       ]
     }
   ],
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "newdigitalphotostudio.com"
+        }
+      ],
+      "destination": "https://www.newdigitalphotostudio.com/:path*",
+      "statusCode": 308
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!assets/|og/|services/|favicon\\.svg|og-studio\\.jpg|robots\\.txt|sitemap\\.xml).*)",

@@ -1,4 +1,4 @@
-export const SITE_ORIGIN = "https://newdigitalphotostudio.com";
+export const SITE_ORIGIN = "https://www.newdigitalphotostudio.com";
 export const SITE_NAME = "New Digital Photos & Studio";
 
 export interface ServiceSeoMeta {
