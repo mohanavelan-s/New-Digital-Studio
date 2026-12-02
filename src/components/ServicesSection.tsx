@@ -1,8 +1,16 @@
 import { useState, useRef } from "react";
-import { Search, X, ArrowUpRight, Info } from "lucide-react";
+import {
+  Search,
+  X,
+  ArrowUpRight,
+  Info,
+  CheckCircle2,
+  MessageCircle,
+  Package
+} from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Service, CategoryFilter } from "../types";
-import { Language } from "../config/studioContent";
+import { Language, buildWhatsAppUrl } from "../config/studioContent";
 
 interface ServicesSectionProps {
   services: Service[];
@@ -30,6 +38,7 @@ export default function ServicesSection({
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [hoveredServiceId, setHoveredServiceId] = useState<string | null>(null);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const tabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const langKey = (en: string, ta: string) => (language === "ta" ? ta : en);
@@ -338,6 +347,17 @@ export default function ServicesSection({
                   const isHighlighted =
                     hoveredServiceId === service.id || selectedService?.id === service.id;
 
+                  const isInsuranceService = service.category === "Insurance Services";
+                  const isVestigeService = service.category === "Vestige & Business";
+                  const showDirectEnquiry = isInsuranceService || isVestigeService;
+                  const docsList =
+                    language === "ta" && service.documentsTa
+                      ? service.documentsTa
+                      : service.documents;
+                  const enquiryUrl = buildWhatsAppUrl(
+                    `Hello New Digital Photos, I would like to enquire about "${service.name}".`
+                  );
+
                   return (
                     <motion.article
                       layout="position"
@@ -369,7 +389,7 @@ export default function ServicesSection({
                           : "border-[#E4DCCB] dark:border-[#241F19] hover:border-[#C89D54] hover:shadow-[0_12px_26px_-14px_rgba(20,18,16,0.12)]"
                       }`}
                     >
-                      <div className="space-y-2.5">
+                      <div className="space-y-3">
                         {/* Quiet Top Metadata Line (No Pills) */}
                         <div className="flex items-center justify-between gap-2 text-xs">
                           <span className="text-[#9A7132] dark:text-[#C89D54] font-medium truncate">
@@ -379,6 +399,34 @@ export default function ServicesSection({
                             {String(idx + 1).padStart(2, "0")}
                           </span>
                         </div>
+
+                        {/* Product Category Imagery (when provided) */}
+                        {service.image && (
+                          <div className="aspect-[4/3] w-full rounded-lg overflow-hidden border border-[#E4DCCB]/90 dark:border-[#241F19] bg-[#FCFAF6]">
+                            {!failedImages[service.id] ? (
+                              <img
+                                src={service.image}
+                                alt={
+                                  service.imageAlt ||
+                                  (language === "ta" ? service.nameTa || service.name : service.name)
+                                }
+                                loading="lazy"
+                                decoding="async"
+                                onError={() =>
+                                  setFailedImages((prev) => ({ ...prev, [service.id]: true }))
+                                }
+                                className="w-full h-full object-contain p-2 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-[#9A7132] bg-[#F7F3EB]">
+                                <Package aria-hidden="true" className="w-7 h-7 opacity-75" />
+                                <span className="text-[11px] font-medium">
+                                  {language === "ta" ? service.nameTa || service.name : service.name}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         <h3
                           className={`font-display font-semibold text-xl sm:text-[1.35rem] leading-snug transition-colors ${
@@ -390,11 +438,34 @@ export default function ServicesSection({
                           {language === "ta" ? service.nameTa || service.name : service.name}
                         </h3>
 
-                        <p className="text-xs sm:text-[13px] text-[#5A5247] dark:text-[#B8B0A4] line-clamp-2 leading-relaxed">
+                        <p className="text-xs sm:text-[13px] text-[#5A5247] dark:text-[#B8B0A4] line-clamp-3 leading-relaxed">
                           {language === "ta"
                             ? service.descriptionTa || service.description
                             : service.description}
                         </p>
+
+                        {/* Inline Required Documents for Life Insurance & Star Health Insurance */}
+                        {isInsuranceService && docsList.length > 0 && (
+                          <div className="pt-2.5 border-t border-[#E4DCCB]/75 dark:border-[#241F19] space-y-1.5">
+                            <p className="text-[11px] font-semibold text-[#9A7132] dark:text-[#C89D54]">
+                              {langKey("Required Documents", "தேவையான ஆவணங்கள்")}
+                            </p>
+                            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1">
+                              {docsList.map((doc, docIdx) => (
+                                <li
+                                  key={docIdx}
+                                  className="flex items-start gap-1.5 text-[11px] text-[#3E3830] dark:text-[#D5CEC2] leading-snug"
+                                >
+                                  <CheckCircle2
+                                    aria-hidden="true"
+                                    className="w-3.5 h-3.5 text-[#9A7132] dark:text-[#C89D54] shrink-0 mt-0.5"
+                                  />
+                                  <span>{doc}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
 
                         {service.id === "custom-frames" && (
                           <p className="text-[11px] text-[#9A7132] dark:text-[#C89D54] font-medium">
@@ -415,31 +486,46 @@ export default function ServicesSection({
                         )}
                       </div>
 
-                      {/* Hairline Footer: Turnaround · Details Cue */}
-                      <div className="pt-3.5 border-t border-[#E4DCCB]/80 dark:border-[#241F19] flex items-center justify-between gap-3 text-xs">
+                      {/* Hairline Footer: Turnaround · Direct Enquiry & Details Cue */}
+                      <div className="pt-3.5 border-t border-[#E4DCCB]/80 dark:border-[#241F19] flex flex-wrap items-center justify-between gap-2.5 text-xs">
                         <span className="text-[#5A5247] dark:text-[#A39B8F] tabular-nums truncate">
                           {language === "ta" ? service.timeTa || service.time : service.time}
                         </span>
 
-                        <a
-                          href={`/services/${service.id}`}
-                          onClick={(e) => {
-                            if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              onSelectService(service);
-                            } else {
-                              e.stopPropagation();
-                            }
-                          }}
-                          className="inline-flex items-center gap-1 font-semibold text-[#9A7132] dark:text-[#C89D54] whitespace-nowrap shrink-0"
-                        >
-                          <span>{langKey("Details", "விவரம்")}</span>
-                          <ArrowUpRight
-                            aria-hidden="true"
-                            className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                          />
-                        </a>
+                        <div className="flex items-center gap-3 shrink-0">
+                          {showDirectEnquiry && (
+                            <a
+                              href={enquiryUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#26221E] dark:bg-[#C89D54] hover:bg-[#9A7132] dark:hover:bg-[#D5AD67] text-[#FCFAF6] dark:text-[#0C0B09] text-[11px] font-semibold transition-colors whitespace-nowrap"
+                            >
+                              <MessageCircle aria-hidden="true" className="w-3 h-3" />
+                              <span>{langKey("Enquire", "விசாரிக்க")}</span>
+                            </a>
+                          )}
+
+                          <a
+                            href={`/services/${service.id}`}
+                            onClick={(e) => {
+                              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                onSelectService(service);
+                              } else {
+                                e.stopPropagation();
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 font-semibold text-[#9A7132] dark:text-[#C89D54] whitespace-nowrap shrink-0"
+                          >
+                            <span>{langKey("Details", "விவரம்")}</span>
+                            <ArrowUpRight
+                              aria-hidden="true"
+                              className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                            />
+                          </a>
+                        </div>
                       </div>
                     </motion.article>
                   );

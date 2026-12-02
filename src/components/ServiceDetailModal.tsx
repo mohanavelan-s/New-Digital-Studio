@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   X,
   Clock,
@@ -6,7 +6,8 @@ import {
   MapPin,
   Phone,
   MessageCircle,
-  Info
+  Info,
+  Package
 } from "lucide-react";
 import { motion } from "motion/react";
 import { Service } from "../types";
@@ -30,8 +31,13 @@ export default function ServiceDetailModal({
   const isIdCardPrinting = service.id === "id-card-printing";
   const isGovernmentAssistance = service.category === "Government Services";
   const isVestigeDistributor = service.category === "Vestige & Business";
+  const [imageFailed, setImageFailed] = useState(false);
 
   const langKey = (en: string, ta: string) => (language === "ta" ? ta : en);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [service.id]);
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
@@ -103,6 +109,26 @@ export default function ServiceDetailModal({
 
         {/* Scrollable Body */}
         <div className="p-6 space-y-5 overflow-y-auto">
+          {service.image && (
+            <div className="aspect-[4/3] max-h-56 w-full rounded-lg overflow-hidden border border-[#E4DCCB] dark:border-[#241F19] bg-[#FCFAF6] flex items-center justify-center">
+              {!imageFailed ? (
+                <img
+                  src={service.image}
+                  alt={service.imageAlt || serviceTitle}
+                  loading="eager"
+                  decoding="async"
+                  onError={() => setImageFailed(true)}
+                  className="w-full h-full object-contain p-2.5"
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-1.5 text-[#9A7132]">
+                  <Package aria-hidden="true" className="w-8 h-8 opacity-75" />
+                  <span className="text-xs font-medium">{serviceTitle}</span>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="space-y-2">
             <p className="text-[#3E3830] dark:text-[#D5CEC2] text-sm leading-relaxed">
               {language === "ta"

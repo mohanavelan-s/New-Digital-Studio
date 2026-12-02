@@ -51,7 +51,7 @@ export const STUDIO_INFO = {
   hours: {
     weekdaysEn: "Mon – Sat",
     weekdaysTa: "திங்கள் – சனி",
-    weekdaysTime: "09:00 AM – 09:00 PM",
+    weekdaysTime: "09:30 AM – 09:30 PM",
     sundayEn: "Sunday",
     sundayTa: "ஞாயிறு",
     sundayTime: "10:00 AM – 01:00 PM & 06:00 PM – 09:00 PM"
@@ -167,9 +167,9 @@ export const STUDIO_FAQS: StudioFaqItem[] = [
     questionEn: "Where exactly is the studio located on Thanjavur Road?",
     questionTa: "தஞ்சாவூர் ரோட்டில் ஸ்டுடியோ சரியாக எங்கே உள்ளது?",
     answerEn:
-      "We are on the ground floor at No. 1, Naval Building, right at Oil Mill Bus Stop on Thanjavur Main Road in Malayappa Nagar, Tiruchirappalli – 620010. Open Monday to Saturday (9 AM – 9 PM) and Sundays (10 AM – 1 PM & 6 PM – 9 PM).",
+      "We are on the ground floor at No. 1, Naval Building, right at Oil Mill Bus Stop on Thanjavur Main Road in Malayappa Nagar, Tiruchirappalli – 620010. Open Monday to Saturday (9:30 AM – 9:30 PM) and Sundays (10 AM – 1 PM & 6 PM – 9 PM).",
     answerTa:
-      "திருச்சி மலையப்ப நகர், தஞ்சாவூர் மெயின் ரோடு, ஆயில் மில் பஸ் ஸ்டாப் அருகே உள்ள நெ. 1, நாவல் கட்டிடத்தின் தரைத்தளத்தில் அமைந்துள்ளது. திங்கள்–சனி காலை 9 முதல் இரவு 9 வரையும், ஞாயிறு காலை 10–1 மற்றும் மாலை 6–9 வரையும் திறந்திருக்கும்."
+      "திருச்சி மலையப்ப நகர், தஞ்சாவூர் மெயின் ரோடு, ஆயில் மில் பஸ் ஸ்டாப் அருகே உள்ள நெ. 1, நாவல் கட்டிடத்தின் தரைத்தளத்தில் அமைந்துள்ளது. திங்கள்–சனி காலை 9:30 முதல் இரவு 9:30 வரையும், ஞாயிறு காலை 10–1 மற்றும் மாலை 6–9 வரையும் திறந்திருக்கும்."
   }
 ];
 

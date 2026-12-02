@@ -204,7 +204,7 @@ export default function LandingPage({
                     <div className="space-y-0.5">
                       <span className="block text-[9px] text-neutral-500 font-mono uppercase tracking-wider">{langKey("WORKING HOURS", "இயங்கும் நேரங்கள்")}</span>
                       <span className="leading-normal">
-                        <strong>{langKey("Mon - Sat:", "திங்கள் - சனி:")}</strong> 09:00 AM - 09:00 PM <br />
+                        <strong>{langKey("Mon - Sat:", "திங்கள் - சனி:")}</strong> 09:30 AM - 09:30 PM <br />
                         <strong>{langKey("Sunday:", "ஞாயிறு:")}</strong> 10:00 AM - 01:00 PM
                       </span>
                     </div>

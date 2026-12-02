@@ -13,6 +13,8 @@ export interface Service {
   descriptionTa: string;
   specs: string;
   specsTa: string;
+  image?: string;
+  imageAlt?: string;
 }
 
 export interface DocumentUpload {

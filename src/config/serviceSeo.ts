@@ -173,9 +173,9 @@ export const SERVICE_SEO_LIST: ServiceSeoMeta[] = [
     title: "Vestige Spirulina Capsules (Independent Distributor) – Trichy",
     description:
       "Available through an independent Vestige distributor at New Digital Photos, Naval Building, Malayappa Nagar, Tiruchirappalli.",
-    ogImagePath: "/og/studio-storefront.jpg",
+    ogImagePath: "/og/vestige-spirulina.jpg",
     ogImageAlt:
-      "Independent Vestige distributor counter at New Digital Photos, Malayappa Nagar, Tiruchirappalli",
+      "Vestige Spirulina Capsules available via independent distributor at New Digital Photos, Malayappa Nagar, Tiruchirappalli",
     serviceType: "Independent Vestige Distributor",
     turnaround: "15 mins"
   },
@@ -185,9 +185,9 @@ export const SERVICE_SEO_LIST: ServiceSeoMeta[] = [
     title: "Vestige Noni Capsules (Independent Distributor) – Trichy",
     description:
       "Order and walk-in guidance for Vestige Noni capsules via an independent Vestige distributor at New Digital Photos, Malayappa Nagar, Tiruchirappalli.",
-    ogImagePath: "/og/studio-storefront.jpg",
+    ogImagePath: "/og/vestige-noni.jpg",
     ogImageAlt:
-      "Independent Vestige distributor counter at New Digital Photos, Malayappa Nagar, Tiruchirappalli",
+      "Vestige Noni Capsules available via independent distributor at New Digital Photos, Malayappa Nagar, Tiruchirappalli",
     serviceType: "Independent Vestige Distributor",
     turnaround: "15 mins"
   },
@@ -197,11 +197,59 @@ export const SERVICE_SEO_LIST: ServiceSeoMeta[] = [
     title: "Vestige Flax Oil Capsules (Independent Distributor) – Trichy",
     description:
       "Walk-in availability for Vestige Flax Oil capsules through an independent Vestige distributor at New Digital Photos, Malayappa Nagar, Tiruchirappalli.",
-    ogImagePath: "/og/studio-storefront.jpg",
+    ogImagePath: "/og/vestige-flax-oil.jpg",
     ogImageAlt:
-      "Independent Vestige distributor counter at New Digital Photos, Malayappa Nagar, Tiruchirappalli",
+      "Vestige Flax Oil Capsules available via independent distributor at New Digital Photos, Malayappa Nagar, Tiruchirappalli",
     serviceType: "Independent Vestige Distributor",
     turnaround: "15 mins"
+  },
+  {
+    id: "vestige-rice-bran-oil",
+    path: "/services/vestige-rice-bran-oil",
+    title: "Vestige Rice Bran Oil (Independent Distributor) – Trichy",
+    description:
+      "Enquire and order Lite House physically refined Rice Bran Oil (2 L) via an independent Vestige distributor at New Digital Photos, Malayappa Nagar, Tiruchirappalli.",
+    ogImagePath: "/og/vestige-rice-bran-oil.jpg",
+    ogImageAlt:
+      "Vestige Lite House Rice Bran Oil available through independent distributor at New Digital Photos, Trichy",
+    serviceType: "Independent Vestige Distributor",
+    turnaround: "Walk-in / Order"
+  },
+  {
+    id: "vestige-assure-products",
+    path: "/services/vestige-assure-products",
+    title: "Vestige Assure Products (Independent Distributor) – Trichy",
+    description:
+      "Explore Assure soaps, complexion bars, face wash, hair oil, and shampoos via an independent Vestige distributor at New Digital Photos, Malayappa Nagar, Trichy.",
+    ogImagePath: "/og/vestige-assure.jpg",
+    ogImageAlt:
+      "Vestige Assure personal care products available through independent distributor at New Digital Photos, Trichy",
+    serviceType: "Independent Vestige Distributor",
+    turnaround: "Walk-in / Order"
+  },
+  {
+    id: "vestige-agri-products",
+    path: "/services/vestige-agri-products",
+    title: "Vestige Agricultural Products (Agri82, Agri Humic) – Trichy",
+    description:
+      "Order Vestige Agri82, Agri Humic, and Agri Gold crop-care inputs with usage guidance via an independent Vestige distributor at New Digital Photos, Trichy.",
+    ogImagePath: "/og/vestige-agri.jpg",
+    ogImageAlt:
+      "Vestige Agricultural Products including Agri82 and Agri Humic at New Digital Photos, Tiruchirappalli",
+    serviceType: "Independent Vestige Distributor",
+    turnaround: "Walk-in / Order"
+  },
+  {
+    id: "vestige-fmcg-products",
+    path: "/services/vestige-fmcg-products",
+    title: "Vestige FMCG Products (Zeta, Dentassure, Hyvest) – Trichy",
+    description:
+      "Enquire about Vestige FMCG essentials including Zeta Tea & Coffee, Dentassure oral care, and Hyvest home cleaning products at New Digital Photos, Malayappa Nagar, Trichy.",
+    ogImagePath: "/og/vestige-fmcg.jpg",
+    ogImageAlt:
+      "Vestige FMCG products including Zeta Tea, Hyvest Ultra Scrub, and Dentassure Toothpaste at New Digital Photos, Trichy",
+    serviceType: "Independent Vestige Distributor",
+    turnaround: "Walk-in / Order"
   },
   {
     id: "part-time-opportunities",
@@ -209,9 +257,9 @@ export const SERVICE_SEO_LIST: ServiceSeoMeta[] = [
     title: "Part-Time Business Guidance (Independent Vestige Distributor) – Trichy",
     description:
       "Walk-in guidance for part-time direct selling opportunities facilitated by an independent Vestige distributor at New Digital Photos, Malayappa Nagar, Trichy.",
-    ogImagePath: "/og/studio-storefront.jpg",
+    ogImagePath: "/og/vestige-distributor-logo.jpg",
     ogImageAlt:
-      "Part-time business guidance by independent Vestige distributor at New Digital Photos, Tiruchirappalli",
+      "Vestige Independent Distributor logo for part-time business guidance at New Digital Photos, Tiruchirappalli",
     serviceType: "Independent Vestige Distributor",
     turnaround: "45 mins"
   }

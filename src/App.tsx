@@ -383,7 +383,7 @@ export default function App() {
                         ·
                       </span>
                       <span className="tabular-nums">
-                        {langKey("Mon–Sat 9 AM – 9 PM", "திங்கள்–சனி காலை 9 – இரவு 9")}
+                        {langKey("Mon–Sat 9:30 AM – 9:30 PM", "திங்கள்–சனி காலை 9:30 – இரவு 9:30")}
                       </span>
                     </p>
                   </motion.div>

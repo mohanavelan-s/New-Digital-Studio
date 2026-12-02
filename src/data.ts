@@ -1,4 +1,12 @@
 import { Service } from "./types";
+import vestigeSpirulinaImg from "./assets/images/vestige-spirulina.jpg";
+import vestigeNoniImg from "./assets/images/vestige-noni.jpg";
+import vestigeFlaxOilImg from "./assets/images/vestige-flax-oil.jpg";
+import vestigeRiceBranOilImg from "./assets/images/vestige-rice-bran-oil.jpg";
+import vestigeAssureImg from "./assets/images/vestige-assure.jpg";
+import vestigeAgriImg from "./assets/images/vestige-agri.jpg";
+import vestigeFmcgImg from "./assets/images/vestige-fmcg.jpg";
+import vestigeDistributorLogoImg from "./assets/images/vestige-distributor-logo.jpg";
 
 export const SERVICES: Service[] = [
   {
@@ -182,8 +190,18 @@ export const SERVICES: Service[] = [
     price: 0,
     time: "1 hour",
     timeTa: "1 மணி நேரம்",
-    documents: ["Income Proof", "Aadhaar Card", "PAN/Form 60", "Age Proof"],
-    documentsTa: ["வருமானச் சான்று", "ஆதார் அட்டை", "பான் கார்டு", "வயதுச் சான்று"],
+    documents: [
+      "Aadhaar Card",
+      "PAN Card",
+      "Bank Passbook",
+      "Passport-size Photograph"
+    ],
+    documentsTa: [
+      "ஆதார் அட்டை",
+      "பான் கார்டு",
+      "வங்கி கணக்கு புத்தகம் (Bank Passbook)",
+      "பாஸ்போர்ட் அளவு புகைப்படம்"
+    ],
     description: "Expert policy selection (endowments, pension, term plans) and premium collection assistance.",
     descriptionTa: "பொருத்தமான கொள்கை தேர்வு மற்றும் பிரீமியம் செலுத்துவதற்கான நிபுணத்துவ ஆலோசனைகள்.",
     specs: "Authorized advisory, claim settlement assistance, legacy review, and premium reminder registry.",
@@ -198,8 +216,18 @@ export const SERVICES: Service[] = [
     price: 0,
     time: "1 hour",
     timeTa: "1 மணி நேரம்",
-    documents: ["Aadhaar Card", "PAN/Form 60", "Pre-existing illness history"],
-    documentsTa: ["ஆதார் அட்டை", "பான் கார்டு", "முந்தைய மருத்துவ வரலாற்று ஆவணங்கள்"],
+    documents: [
+      "Aadhaar Card",
+      "PAN Card",
+      "Bank Passbook",
+      "Passport-size Photograph"
+    ],
+    documentsTa: [
+      "ஆதார் அட்டை",
+      "பான் கார்டு",
+      "வங்கி கணக்கு புத்தகம் (Bank Passbook)",
+      "பாஸ்போர்ட் அளவு புகைப்படம்"
+    ],
     description: "Comprehensive health insurance planning containing cashless hospitalization, active benefits.",
     descriptionTa: "பணத்திற்குப் பதிலாகச் சான்றிதழ் அடிப்படையிலான மருத்துவமனை அனுமதி உட்பட விரிவான மருத்துவக் காப்பீடு.",
     specs: "Network hospitals list lookup, customized premium quotes, family-floater configurations.",
@@ -219,7 +247,9 @@ export const SERVICES: Service[] = [
     description: "Purchase and receive guidance on organic Vestige Spirulina - a high-protein, natural algal health supplement packed with vitamins and antioxidants for daily energy.",
     descriptionTa: "தினசரி ஆற்றலுக்கான வைட்டமின்கள் மற்றும் ஆக்ஸிஜனேற்றங்கள் நிறைந்த இயற்கை ஆல்கா ஊட்டச்சத்து மாத்திரை.",
     specs: "Includes expert dosage guidance. Enhances immune defense and assists cellular repair.",
-    specsTa: "நிபுணத்துவ அளவு வழிகாட்டுதல் அடங்கும். நோய் எதிர்ப்பு சக்தியை அதிகரிக்கிறது மற்றும் செல்களை சீரமைக்க உதவுகிறது."
+    specsTa: "நிபுணத்துவ அளவு வழிகாட்டுதல் அடங்கும். நோய் எதிர்ப்பு சக்தியை அதிகரிக்கிறது மற்றும் செல்களை சீரமைக்க உதவுகிறது.",
+    image: vestigeSpirulinaImg,
+    imageAlt: "Vestige Spirulina 100 capsules bottle with natural spirulina powder"
   },
   {
     id: "vestige-noni",
@@ -235,7 +265,9 @@ export const SERVICES: Service[] = [
     description: "Order and receive consultation on Vestige Noni, rich in Phytonutrients and Vitamin C. Widely recommended for respiratory and joint support.",
     descriptionTa: "நோனி ஊட்டச்சத்து மாத்திரைகள், உடலின் நோய் எதிர்ப்பு ஆற்றலை மேம்படுத்தி சுவாச மற்றும் மூட்டு வலிக்கு சிறந்த தீர்வு.",
     specs: "Contains Xeronine which increases clinical absorption of proteins and food nutrients.",
-    specsTa: "புரதங்கள் மற்றும் உணவு ஊட்டச்சத்துக்களின் மருத்துவ உறிஞ்சுதலை அதிகரிக்கும் நோனி சாறு அடங்கியது."
+    specsTa: "புரதங்கள் மற்றும் உணவு ஊட்டச்சத்துக்களின் மருத்துவ உறிஞ்சுதலை அதிகரிக்கும் நோனி சாறு அடங்கியது.",
+    image: vestigeNoniImg,
+    imageAlt: "Vestige Noni 90 capsules bottle with sliced fresh Noni fruit"
   },
   {
     id: "vestige-flax-oil",
@@ -251,7 +283,81 @@ export const SERVICES: Service[] = [
     description: "Acquire premium quality Vestige Flax Oil, rich in Alpha-Linolenic Acid (ALA), Omega-3 and Omega-6 fatty acids supporting optimal cardiovascular functions.",
     descriptionTa: "ஆல்பா-லினோலெனிக் அமிலம் (ALA), ஒமேகா-3 மற்றும் ஒமேகா-6 கொழுப்பு அமிலங்கள் நிறைந்த உயர்தர ஆளிவிதை மாத்திரை.",
     specs: "Maintains blood cholesterol levels and supports structural artery walls maintenance.",
-    specsTa: "இரத்தக் கொழுப்பின் அளவைக் கட்டுப்படுத்தி, நரம்பு மற்றும் தமனிகளின் ஆரோக்கியத்தை பாதுகாக்கிறது."
+    specsTa: "இரத்தக் கொழுப்பின் அளவைக் கட்டுப்படுத்தி, நரம்பு மற்றும் தமனிகளின் ஆரோக்கியத்தை பாதுகாக்கிறது.",
+    image: vestigeFlaxOilImg,
+    imageAlt: "Vestige Flax Oil 90 softgel capsules bottle with flax seeds and blue flax flower"
+  },
+  {
+    id: "vestige-rice-bran-oil",
+    name: "Rice Bran Oil",
+    nameTa: "அரிசி தவிடு எண்ணெய் (Rice Bran Oil)",
+    category: "Vestige & Business",
+    categoryTa: "வெஸ்டிஜ் & வாய்ப்புகள்",
+    price: 0,
+    time: "Walk-in / Order",
+    timeTa: "நேரடி / ஆர்டர்",
+    documents: ["None Required"],
+    documentsTa: ["ஏதுமில்லை"],
+    description: "Lite House physically refined Rice Bran Oil made from brown rice, naturally rich in Oryzanol and free from trans fats for heart-healthy everyday cooking.",
+    descriptionTa: "பழுப்பு அரிசியின் எண்ணெய் அடுக்கில் இருந்து இயற்கையாகச் சுத்திகரிக்கப்பட்ட லைட் ஹவுஸ் அரிசி தவிடு எண்ணெய் — ஒரைசனால் சத்து நிறைந்தது.",
+    specs: "Available in 2 L pack through our independent Vestige distributor counter. Physically refined without harsh chemicals to retain Oryzanol.",
+    specsTa: "எங்கள் சுயாதீன வெஸ்டிஜ் விநியோகஸ்தர் மையத்தில் 2 லிட்டர் பேக்கில் கிடைக்கும். ரசாயனங்கள் இன்றி சுத்திகரிக்கப்பட்டு ஒரைசனால் சத்து பாதுகாக்கப்பட்டது.",
+    image: vestigeRiceBranOilImg,
+    imageAlt: "Vestige Lite House physically refined Rice Bran Oil 2 litre bottle"
+  },
+  {
+    id: "vestige-assure-products",
+    name: "Assure Products",
+    nameTa: "அஷ்யூர் (Assure) தயாரிப்புகள்",
+    category: "Vestige & Business",
+    categoryTa: "வெஸ்டிஜ் & வாய்ப்புகள்",
+    price: 0,
+    time: "Walk-in / Order",
+    timeTa: "நேரடி / ஆர்டர்",
+    documents: ["None Required"],
+    documentsTa: ["ஏதுமில்லை"],
+    description: "Daily skin, hair, and personal care range including Assure soaps, complexion bars, face wash, Arnica hair oil, and deep cleanse shampoos.",
+    descriptionTa: "அஷ்யூர் சோப்பு, காம்ப்ளெக்ஷன் பார், ஃபேஸ் வாஷ், ஹேர் ஆயில் மற்றும் ஷாம்பூ உள்ளிட்ட தினசரி சருமம் மற்றும் கூந்தல் பராமரிப்பு தயாரிப்புகள்.",
+    specs: "Botanical extracts including Neem, Tulsi, Kesar, Honey, Arnica, and Tea Tree Oil tailored for gentle everyday family care.",
+    specsTa: "வேம்பு, துளசி, குங்குமப்பூ, தேன், ஆர்னிகா மற்றும் டீ ட்ரீ ஆயில் சாறுகளுடன் குடும்பத்தின் அன்றாட பராமரிப்பிற்கான தயாரிப்புகள்.",
+    image: vestigeAssureImg,
+    imageAlt: "Vestige Assure personal care range featuring Assure Hair Oil, Deep Cleanse Shampoo, and Complexion Bar"
+  },
+  {
+    id: "vestige-agri-products",
+    name: "Agricultural Products (Agri Products)",
+    nameTa: "விவசாய தயாரிப்புகள் (Agri Products)",
+    category: "Vestige & Business",
+    categoryTa: "வெஸ்டிஜ் & வாய்ப்புகள்",
+    price: 0,
+    time: "Walk-in / Order",
+    timeTa: "நேரடி / ஆர்டர்",
+    documents: ["None Required"],
+    documentsTa: ["ஏதுமில்லை"],
+    description: "Trusted Vestige Agri crop-care solutions including Agri82, Agri Humic, and Agri Gold to support soil fertility, moisture retention, and stronger crop yields.",
+    descriptionTa: "மண் வளம், நீர் உறிஞ்சுதல் மற்றும் பயிர் விளைச்சலை மேம்படுத்தும் வெஸ்டிஜ் அக்ரி82, அக்ரி ஹ்யூமிக் மற்றும் அக்ரி கோல்ட் விவசாய தயாரிப்புகள்.",
+    specs: "Includes Agri82 non-ionic spray adjuvant (100 ml, 500 ml, 5 L), Agri Humic plant bio-stimulant, and crop usage guidance for farmers.",
+    specsTa: "அக்ரி82 (100 மி.லி, 500 மி.லி, 5 லிட்டர்), அக்ரி ஹ்யூமிக் மற்றும் விவசாயிகளுக்கான பயன்பாட்டு வழிகாட்டுதலுடன் கிடைக்கும்.",
+    image: vestigeAgriImg,
+    imageAlt: "Vestige Agricultural Products featuring Agri82 bottles and Agri Humic plant biostimulant"
+  },
+  {
+    id: "vestige-fmcg-products",
+    name: "FMCG Products",
+    nameTa: "தினசரி வீட்டு உபயோகப் பொருட்கள் (FMCG)",
+    category: "Vestige & Business",
+    categoryTa: "வெஸ்டிஜ் & வாய்ப்புகள்",
+    price: 0,
+    time: "Walk-in / Order",
+    timeTa: "நேரடி / ஆர்டர்",
+    documents: ["None Required"],
+    documentsTa: ["ஏதுமில்லை"],
+    description: "Everyday household and grocery essentials including Zeta Special Tea & Coffee, Dentassure oral care, and Hyvest Ultra home cleaning liquids.",
+    descriptionTa: "ஜீட்டா தேநீர் & காபி, டென்டஷ்யூர் பற்பசை மற்றும் ஹைவெஸ்ட் வீட்டு சுத்திகரிப்பு திரவங்கள் உள்ளிட்ட தினசரி வீட்டு உபயோகப் பொருட்கள்.",
+    specs: "Covers Zeta Assam CTC Tea & Coffee, Dentassure Toothpaste & Mouthwash, and Hyvest Ultra Scrub, Ultra Wash, and Ultra Swab.",
+    specsTa: "ஜீட்டா அசாம் தேநீர் & காபி, டென்டஷ்யூர் பற்பசை மற்றும் ஹைவெஸ்ட் அல்ட்ரா ஸ்க்ரப், அல்ட்ரா வாஷ், அல்ட்ரா ஸ்வாப் ஆகியவை அடங்கும்.",
+    image: vestigeFmcgImg,
+    imageAlt: "Vestige FMCG daily essentials featuring Zeta Special Tea, Hyvest Ultra Scrub dishwashing liquid, and Dentassure Toothpaste"
   },
   {
     id: "part-time-opportunities",
@@ -267,7 +373,9 @@ export const SERVICES: Service[] = [
     description: "Guidance and registration for part-time entrepreneurial direct seller opportunities to build monthly income.",
     descriptionTa: "பகுதி நேர தொழில் வாய்ப்புகள் மற்றும் போனஸ் திட்டங்கள் பற்றிய முழுமையான வழிகாட்டுதல்.",
     specs: "Distributor registration filing assistance and direct marketing mentorship session.",
-    specsTa: "விநியோகஸ்தர் பதிவு படிவம் நிரப்புதல் உதவி மற்றும் வழிகாட்டுதல் அமர்வு."
+    specsTa: "விநியோகஸ்தர் பதிவு படிவம் நிரப்புதல் உதவி மற்றும் வழிகாட்டுதல் அமர்வு.",
+    image: vestigeDistributorLogoImg,
+    imageAlt: "Vestige Independent Distributor logo for part-time direct selling business opportunity"
   }
 ];
 
@@ -287,6 +395,10 @@ export const TAMIL_TRANSLATIONS: Record<string, string> = {
   "Vestige Spirulina Capsules": "வெஸ்டிஜ் ஸ்பைருலினா மாத்திரைகள்",
   "Vestige Noni Capsules": "வெஸ்டிஜ் நோனி மாத்திரைகள்",
   "Vestige Flax Oil Capsules": "வெஸ்டிஜ் ஆளிவிதை எண்ணெய் மாத்திரைகள்",
+  "Rice Bran Oil": "அரிசி தவிடு எண்ணெய் (Rice Bran Oil)",
+  "Assure Products": "அஷ்யூர் (Assure) தயாரிப்புகள்",
+  "Agricultural Products (Agri Products)": "விவசாய தயாரிப்புகள் (Agri Products)",
+  "FMCG Products": "தினசரி வீட்டு உபயோகப் பொருட்கள் (FMCG)",
   "Part-Time Business": "பகுதி நேர தொழில் வாய்ப்பு",
   "Vestige & Business": "வெஸ்டிஜ் & வாய்ப்புகள்",
   "New Digital Photos & Studio": "நியூ டிஜிட்டல் போட்டோஸ் & ஸ்டுடியோ",
